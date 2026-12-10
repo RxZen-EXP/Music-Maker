@@ -1110,7 +1110,7 @@ main{padding-top:16px}
         }, function () { return best; });
       }
       return fix().then(function (b) {
-        if (!exp0.length) return { text: b.text, truncated: b.truncated, issues: b.issues, fixed: round > 0, checks: checks, rhymes: false };
+        if (b.issues.length || !exp0.length) return { text: b.text, truncated: b.truncated, issues: b.issues, fixed: round > 0, checks: checks, rhymes: false };
         var cur = { text: b.text, truncated: b.truncated }, rt = 0;
         function rhymeStep() {
           if (rt >= 2) return Promise.resolve(cur);
