@@ -1145,7 +1145,7 @@ main{padding-top:16px}
       $('#resText').innerHTML = lyricsHtml(lastSong.text);
       var meta = 'Généré avec ' + model + ' (' + s.name + ') en ' + Math.round((Date.now() - started) / 1000) + ' s.';
       if (out.fixed) meta += ' Structure corrigée automatiquement (' + out.checks + ' vérifications).';
-      else       else if (out.rhymes && !out.issues.length) meta += ' Rimes et structure vérifiées.';
+      else if (out.rhymes && !out.issues.length) meta += ' Rimes et structure vérifiées.';
       if (out.truncated) meta += ' Réponse coupée par la limite du modèle : allège la structure ou choisis un modèle plus puissant.';
       if (out.issues.length) meta += ' Attention : ' + out.issues.slice(0, 3).join(' · ') + '.';
       $('#resMeta').textContent = meta;
