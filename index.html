@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.0.0">
-<meta name="app-build" content="2026-12-10-1">
+<meta name="app-version" content="1.0.1">
+<meta name="app-build" content="2026-12-10-2">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -28,7 +28,7 @@ body{
   padding:0 0 calc(86px + env(safe-area-inset-bottom));
   overscroll-behavior-y:contain;
 }
-.hidden{display:none!important}
+.hidden,[hidden]{display:none!important}
 .wrap{max-width:700px;margin:0 auto;padding:0 16px}
 h1,h2{margin:0;font-weight:700}
 h2{font-size:16px;margin:2px 0 12px}
@@ -151,7 +151,7 @@ main{padding-top:16px}
   <div class="wrap">
     <div class="row">
       <div class="txt">
-        Mise à jour <b id="ubVer">v1.0.0</b> disponible !
+        Mise à jour <b id="ubVer">v1.0.1</b> disponible !
         <div id="ubMsg" class="ubmsg"></div>
       </div>
       <button id="ubInstall" class="btn sm install" type="button">Installer</button>
@@ -165,7 +165,7 @@ main{padding-top:16px}
     <div class="logo">♪</div>
     <div style="flex:1;min-width:0">
       <h1>Music Maker</h1>
-      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.0</span></div>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.1</span></div>
     </div>
     <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
@@ -230,9 +230,9 @@ main{padding-top:16px}
         <div class="field">
           <label class="lbl" for="len">Longueur</label>
           <div class="sel"><select id="len">
-            <option>Courte (1 couplet)</option>
-            <option selected>Normale (2 couplets)</option>
-            <option>Longue (3 couplets + pont)</option>
+            <option>Courte (1 coupl.)</option>
+            <option selected>Normale (2 coupl.)</option>
+            <option>Longue (3 coupl. + pont)</option>
           </select></div>
         </div>
       </div>
@@ -288,7 +288,7 @@ main{padding-top:16px}
 
     <div class="card" style="margin-top:14px">
       <div class="lbl2">APPLICATION</div>
-      <div class="kv"><span>Version</span><b id="appVer">v1.0.0</b></div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.0.1</b></div>
       <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
       <button id="btnCheck" class="btn block" type="button" style="margin-top:12px">Vérifier les mises à jour</button>
       <div id="updMsg" class="hint"></div>
