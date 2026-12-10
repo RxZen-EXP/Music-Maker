@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.0.10">
-<meta name="app-build" content="2026-12-10-11">
+<meta name="app-version" content="1.0.11">
+<meta name="app-build" content="2026-12-10-12">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -91,7 +91,11 @@ input::placeholder,textarea::placeholder{color:#5b6175}
 .restitle{font-size:18px;font-weight:700;line-height:1.25}
 .resactions{display:flex;gap:6px;flex:0 0 auto}
 ::selection{background:rgba(225,29,46,.45)}
-.lyrics{white-space:pre-wrap;word-wrap:break-word;font-size:15.5px;line-height:1.72;color:#eceef7;border-top:1px solid var(--line);padding-top:12px}
+.lyrics{word-wrap:break-word;font-size:15.5px;line-height:1.72;color:#eceef7;border-top:1px solid var(--line);padding-top:12px}
+.lyrics .sec{font-weight:700;color:#ff8a90;margin:14px 0 6px}
+.lyrics .sec:first-child{margin-top:0}
+.lyrics p.quat{margin:0 0 16px}
+.lyrics p.quat:last-child{margin-bottom:0}
 /* --- progres --- */
 .prog{height:7px;border-radius:99px;background:#0b0c15;border:1px solid var(--line);overflow:hidden;margin:10px 0}
 .progbar{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,var(--p1),#ff5a63);transition:width .25s ease}
@@ -153,7 +157,7 @@ main{padding-top:16px}
   <div class="wrap">
     <div class="row">
       <div class="txt">
-        Mise à jour <b id="ubVer">v1.0.10</b> disponible !
+        Mise à jour <b id="ubVer">v1.0.11</b> disponible !
         <div id="ubMsg" class="ubmsg"></div>
       </div>
       <button id="ubInstall" class="btn sm install" type="button">Installer</button>
@@ -167,7 +171,7 @@ main{padding-top:16px}
     <div class="logo">♪</div>
     <div style="flex:1;min-width:0">
       <h1>Music Maker</h1>
-      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.10</span></div>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.11</span></div>
     </div>
     <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
@@ -287,7 +291,7 @@ main{padding-top:16px}
 
     <div class="card" style="margin-top:14px">
       <div class="lbl2">APPLICATION</div>
-      <div class="kv"><span>Version</span><b id="appVer">v1.0.10</b></div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.0.11</b></div>
       <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
       <div class="kv"><span>Mise à jour</span><b>automatique</b></div>
       <div id="updMsg" class="hint">Vérification au lancement…</div>
@@ -882,7 +886,7 @@ main{padding-top:16px}
     return out;
   }
 
-  function structureIssues(text, sections) {
+  function validateSong(text, sections) {
     var got = sectionLines(text), issues = [];
     sections.forEach(function (s) {
       var lines = got[s.name] || [];
@@ -894,6 +898,12 @@ main{padding-top:16px}
       }
       for (var i = 0; i < lines.length; i++) {
         var halves = s.scheme.length ? s.scheme[i % s.scheme.length] : [];
+        var wantP = (i % 2 === 0) ? ',' : '.';
+        var last = /([.,])\s*$/.exec(lines[i]);
+        if (!last || last[1] !== wantP) {
+          issues.push('section ' + s.name + ', ligne ' + (i + 1) + ' : doit finir par "' + wantP + '"');
+          break;
+        }
         var inner = lines[i].replace(/\s*[.,]\s*$/, '');
         var commas = (inner.match(/,/g) || []).length;
         if (halves.length > 1 && commas < halves.length - 1) {
@@ -916,6 +926,36 @@ main{padding-top:16px}
       '\n\nRéécris la chanson EN ENTIER avec la structure exacte du PLAN. Une ligne du plan = une ligne imprimée. Corrige les points ci-dessus.';
     p.temp = 0.35;
     return p;
+  }
+
+  function rhymeCheckPrompt(text, sections) {
+    var sys = "Tu es une parolière professionnelle, spécialiste des rimes et du jeu Tom Clancy's Rainbow Six Siege X. Tu es très sévère sur les rimes.";
+    var user = 'Plan de rimes :\n' + planText(sections) + '\nParoles à vérifier :\n' + text + '\n\n' +
+      'Vérifie deux choses :\n' +
+      '1. Chaque ligne a le bon nombre de demi-vers (une virgule entre les demi-vers quand le plan en demande 2).\n' +
+      '2. Les fins de demi-vers d\'une même lettre riment vraiment entre elles (même son final). Des lettres différentes ne riment pas.\n\n' +
+      'Si tout est correct, réponds seulement : OK\n' +
+      'Sinon, réécris la chanson complète et corrigée, au même format, sans aucune explication.';
+    return { sys: sys, user: user, temp: 0.3 };
+  }
+
+  function lyricsHtml(text) {
+    var esc = function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    var lines = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    var html = [], block = [];
+    function flush() {
+      if (!block.length) return;
+      for (var i = 0; i < block.length; i += 4) {
+        html.push('<p class="quat">' + block.slice(i, i + 4).map(esc).join('<br>') + '</p>');
+      }
+      block = [];
+    }
+    lines.forEach(function (l) {
+      if (/^\[[^\]]+\]$/.test(l)) { flush(); html.push('<div class="sec">' + esc(l) + '</div>'); return; }
+      block.push(l);
+    });
+    flush();
+    return html.join('');
   }
 
   /* Une ligne vide entre chaque strophe (tous les 4 vers). */
@@ -957,16 +997,33 @@ main{padding-top:16px}
     }, 1000);
     generate(s, key, model, buildPrompt()).then(function (res) {
       var exp0 = buildPlan($('#struct').value.trim() || DEFAULT_STRUCT);
-      var issues = exp0.length ? structureIssues(res.text, exp0) : [];
-      if (!issues.length) return { res: res, issues: [], fixed: false };
-      $('#resMeta').textContent = 'Structure incorrecte. Correction automatique en cours…';
-      return generate(s, key, model, repairPrompt(res.text, issues)).then(function (r2) {
-        var i2 = structureIssues(r2.text, exp0);
-        return i2.length < issues.length ? { res: r2, issues: i2, fixed: true } : { res: res, issues: issues, fixed: false };
-      }, function () { return { res: res, issues: issues, fixed: false }; });
+      var best = { text: res.text, truncated: res.truncated, issues: exp0.length ? validateSong(res.text, exp0) : [] };
+      var round = 0, checks = 1;
+      function fix() {
+        if (!best.issues.length || round >= 3) return Promise.resolve(best);
+        round++;
+        $('#resMeta').textContent = 'Correction de la structure (' + round + '/3)…';
+        return generate(s, key, model, repairPrompt(best.text, best.issues)).then(function (r) {
+          checks++;
+          var iss = validateSong(r.text, exp0);
+          if (iss.length < best.issues.length) best = { text: r.text, truncated: r.truncated, issues: iss };
+          return fix();
+        }, function () { return best; });
+      }
+      return fix().then(function (b) {
+        var base = { text: b.text, truncated: b.truncated, issues: b.issues, fixed: round > 0, checks: checks, rhymes: false };
+        if (b.issues.length || !exp0.length) return base;
+        $('#resMeta').textContent = 'Vérification des rimes…';
+        return generate(s, key, model, rhymeCheckPrompt(b.text, exp0)).then(function (r) {
+          var out2 = { text: b.text, truncated: b.truncated, issues: [], fixed: round > 0, checks: checks + 1, rhymes: true };
+          var reply = r.text.trim();
+          if (/^OK\b/i.test(reply)) return out2;
+          if (!validateSong(reply, exp0).length) { out2.text = reply; out2.truncated = r.truncated; }
+          return out2;
+        }, function () { return base; });
+      });
     }).then(function (out) {
-      var res = out.res;
-      var txt = res.text;
+      var txt = out.text;
       var title = $('#theme').value.trim() || 'Sans titre';
       var body = txt;
       var m = /^\s*(?:TITRE|TITLE)\s*:\s*(.+)$/im.exec(txt);
@@ -976,10 +1033,11 @@ main{padding-top:16px}
       }
       lastSong = { title: title, text: formatStrophes(body) };
       $('#resTitle').textContent = title;
-      $('#resText').textContent = lastSong.text;
+      $('#resText').innerHTML = lyricsHtml(lastSong.text);
       var meta = 'Généré avec ' + model + ' (' + s.name + ') en ' + Math.round((Date.now() - started) / 1000) + ' s.';
-      if (out.fixed) meta += ' Structure corrigée automatiquement.';
-      if (res.truncated) meta += ' Réponse coupée par la limite du modèle : allège la structure ou choisis un modèle plus puissant.';
+      if (out.fixed) meta += ' Structure corrigée automatiquement (' + out.checks + ' vérifications).';
+      else if (out.rhymes) meta += ' Rimes et structure vérifiées.';
+      if (out.truncated) meta += ' Réponse coupée par la limite du modèle : allège la structure ou choisis un modèle plus puissant.';
       if (out.issues.length) meta += ' Attention : ' + out.issues.slice(0, 3).join(' · ') + '.';
       $('#resMeta').textContent = meta;
       var card = $('#resultCard');
