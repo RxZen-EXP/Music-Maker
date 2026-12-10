@@ -905,6 +905,8 @@ main{padding-top:16px}
     s = s.replace(/(in|ain|ein)([^aeiouy]*)$/, 'in$2').replace(/im([^aeiouy]*)$/, 'in$1');
     s = s.replace(/on([^aeiouy]*)$/, 'on$1').replace(/om([^aeiouy]*)$/, 'on$1');
     s = s.replace(/un([^aeiouy]*)$/, 'un$1').replace(/um([^aeiouy]*)$/, 'un$1');
+    s = s.replace(/ai|ei/g, 'e');
+    s = s.replace(/oi/g, 'oa');
     var m = /[aeiouy][^aeiouy]*$/.exec(s);
     return m ? m[0] : s;
   }
