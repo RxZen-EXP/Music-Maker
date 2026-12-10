@@ -894,12 +894,13 @@ main{padding-top:16px}
   function rhymeKey(w) {
     var s = String(w || '').toLowerCase().replace(/[^a-zà-ÿ]/g, '');
     if (!s || s.length < 2) return '';
+    var accentE = /[éèêë]$/.test(s);
     if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     s = s.replace(/([bcdfglmnprstz])\1/g, '$1');
     var hadE = /e$/.test(s);
     s = s.replace(/(eaux?|aux?)$/, 'o');
     s = s.replace(/[sxz]$/, '');
-    if (/e$/.test(s)) { hadE = true; s = s.replace(/e$/, ''); }
+    if (/e$/.test(s)) { hadE = true; if (!accentE) s = s.replace(/e$/, ''); }
     s = s.replace(/(aient|ais|ait|ez|é)$/, 'e');
     if (!hadE) s = s.replace(/er$/, 'e');
     s = s.replace(/[tdp]$/, '');
