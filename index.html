@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.2.3">
-<meta name="app-build" content="2026-12-10-24">
+<meta name="app-version" content="1.3.0">
+<meta name="app-build" content="2026-12-10-25">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -157,7 +157,7 @@ main{padding-top:16px}
   <div class="wrap">
     <div class="row">
       <div class="txt">
-        Mise à jour <b id="ubVer">v1.2.3</b> disponible !
+        Mise à jour <b id="ubVer">v1.3.0</b> disponible !
         <div id="ubMsg" class="ubmsg"></div>
       </div>
       <button id="ubInstall" class="btn sm install" type="button">Installer</button>
@@ -171,7 +171,7 @@ main{padding-top:16px}
     <div class="logo">♪</div>
     <div style="flex:1;min-width:0">
       <h1>Music Maker</h1>
-      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.2.3</span></div>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.3.0</span></div>
     </div>
     <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
@@ -252,6 +252,24 @@ main{padding-top:16px}
           </select></div>
         </div>
       </div>
+      <div class="grid2">
+        <div class="field">
+          <label class="lbl" for="verseLen">Longueur des demi-vers</label>
+          <div class="sel"><select id="verseLen">
+            <option value="short">Courts — 3 à 5 syllabes</option>
+            <option value="mid" selected>Moyens — 4 à 7 syllabes</option>
+            <option value="long">Longs — 6 à 9 syllabes</option>
+            <option value="free">Libre</option>
+          </select></div>
+        </div>
+        <div class="field">
+          <label class="lbl" for="rhymeTight">Type de rimes</label>
+          <div class="sel"><select id="rhymeTight">
+            <option value="fam" selected>Familles — même son final</option>
+            <option value="rich">Riches — 2 syllabes communes</option>
+          </select></div>
+        </div>
+      </div>
       <div class="field">
         <label class="lbl" for="struct">Structure et rimes (modifiable)</label>
         <textarea id="struct" rows="5" spellcheck="false" autocapitalize="off" placeholder="[Couplet 1]{4 quatrains}(A,B/A,B/C,D/C,D)"></textarea>
@@ -309,7 +327,7 @@ main{padding-top:16px}
 
     <div class="card" style="margin-top:14px">
       <div class="lbl2">APPLICATION</div>
-      <div class="kv"><span>Version</span><b id="appVer">v1.2.3</b></div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.3.0</b></div>
       <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
       <div class="kv"><span>Mise à jour</span><b>automatique</b></div>
       <div id="updMsg" class="hint">Vérification au lancement…</div>
@@ -754,6 +772,85 @@ main{padding-top:16px}
     return { pattern: sch ? sch.value : 'ABAB', perLine: per ? (parseInt(per.value, 10) || 1) : 2 };
   }
 
+  /* Longueur des demi-vers + type de rimes. */
+  function writeChoice() {
+    var vl = $('#verseLen'), rt = $('#rhymeTight');
+    return { len: vl ? vl.value : 'mid', tight: rt ? rt.value : 'fam' };
+  }
+
+  /* Exemples complets : un quatrain juste par combinaison motif x rimes par ligne. */
+  var SCHEME_DEMO = {
+    'AABB|1': [
+      ['A', 'La squad spawn dans la nuit,'],
+      ['A', 'Le drone bourdonne sans bruit.'],
+      ['B', 'Le sniper tient le couloir,'],
+      ['B', 'On rentre bredouille ce soir.']
+    ],
+    'AABB|2': [
+      ['A,B', 'On spawn dans la nuit, le drone prend le sol,'],
+      ['A,B', 'La squad court sans bruit, on tente un autre vol.'],
+      ['C,D', 'La balle claque au mur, il lève une main,'],
+      ['C,D', 'Le timing reste dur, résister est vain.']
+    ],
+    'AABB|3': [
+      ['A,B,C', 'Spawn dans la nuit, drone au sol, tout prend feu,'],
+      ['A,B,C', 'La squad sans bruit, tente un vol, c\'est un jeu.'],
+      ['D,E,F', 'Balle dans le mur, il lève la main, un pas,'],
+      ['D,E,F', 'Temps trop dur, rester c\'est vain, on tombe à bas.']
+    ],
+    'ABAB|1': [
+      ['A', 'Le drone glisse dans la nuit,'],
+      ['B', 'Il repère de l\'or.'],
+      ['A', 'La squad avance sans bruit,'],
+      ['B', 'On fouille les murs encore.']
+    ],
+    'ABAB|2': [
+      ['A,B', 'On spawn dans la nuit, le drone prend le sol,'],
+      ['C,D', 'La balle claque au mur, il lève une main.'],
+      ['A,B', 'La squad court sans bruit, on tente un autre vol,'],
+      ['C,D', 'Le timing reste dur, résister est vain.']
+    ],
+    'ABAB|3': [
+      ['A,B,C', 'Spawn dans la nuit, drone au sol, tout prend feu,'],
+      ['D,E,F', 'Balle dans le mur, il lève la main, un pas.'],
+      ['A,B,C', 'La squad sans bruit, tente un vol, c\'est un jeu,'],
+      ['D,E,F', 'Temps trop dur, rester c\'est vain, on tombe à bas.']
+    ],
+    'ABBA|1': [
+      ['A', 'On spawn sur l\'or,'],
+      ['B', 'La squad se perd dans la nuit.'],
+      ['B', 'Le drone tourne sans bruit,'],
+      ['A', 'On rentre bredouille encore.']
+    ],
+    'ABBA|2': [
+      ['A,B', 'On spawn dans la nuit, le drone prend le sol,'],
+      ['C,D', 'La balle claque au mur, il lève une main.'],
+      ['C,D', 'Le timing reste dur, résister est vain,'],
+      ['A,B', 'La squad court sans bruit, on tente un autre vol.']
+    ],
+    'ABBA|3': [
+      ['A,B,C', 'Spawn dans la nuit, drone au sol, tout prend feu,'],
+      ['D,E,F', 'Balle dans le mur, il lève la main, un pas.'],
+      ['D,E,F', 'Temps trop dur, rester c\'est vain, on tombe à bas,'],
+      ['A,B,C', 'La squad sans bruit, tente un vol, c\'est un jeu.']
+    ]
+  };
+
+  function schemeDemo(pattern, perLine) {
+    var key = String(pattern || 'ABAB').toUpperCase() + '|' + (perLine || 1);
+    var rows = SCHEME_DEMO[key] || SCHEME_DEMO['ABAB|2'];
+    return rows.map(function (r, i) {
+      return 'L' + (i + 1) + ' (' + r[0] + ') : ' + r[1];
+    }).join('\n');
+  }
+
+  /* Le modèle écrit souvent une seule rime par ligne : on montre ce piège. */
+  function wrongScheme(pattern) {
+    var pat = String(pattern || 'ABAB').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    while (pat.length < 4 && pat) pat += pat.charAt(pat.length - 1);
+    return pat.split('').join('/');
+  }
+
   function applyRhymeUI() {
     var st = $('#struct');
     if (!st) return;
@@ -826,12 +923,27 @@ main{padding-top:16px}
     var st = $('#style').value, mood = $('#mood').value, lg = $('#lang').value;
     var struct = $('#struct').value.trim() || DEFAULT_STRUCT;
     var plan = planText(buildPlan(struct));
-    var rc = rhymeChoice();
-    var perWord = rc.perLine === 1 ? 'un demi-vers (une rime)' : rc.perLine + ' demi-vers (' + rc.perLine + ' rimes)';
-    var rhymeRule = 'Motif de rimes du quatrain : ' + rc.pattern + ' sur les 4 LIGNES. ' +
-      'Chaque ligne porte ' + perWord + '. ' +
-      'Les demi-vers de même lettre riment entre eux (même son final) ; deux lettres différentes ne riment pas.\n' +
-      (rc.perLine === 3 ? 'Avec 3 demi-vers par ligne, garde chaque demi-vers très court (3 à 5 syllabes) et le même rythme d\'une ligne à l\'autre.\n' : '');
+    var rc = rhymeChoice(), wc = writeChoice();
+    var sch = buildScheme(rc.pattern, rc.perLine);
+    var perWord = rc.perLine === 1 ? 'un seul demi-vers par ligne (une rime en fin de ligne)' :
+      rc.perLine + ' demi-vers par ligne (' + rc.perLine + ' rimes par ligne, séparés par des virgules)';
+    var lenTxt = ({ short: '3 à 5 syllabes', mid: '4 à 7 syllabes', long: '6 à 9 syllabes', free: 'libre, mais proche d\'un demi-vers à l\'autre' })[wc.len] || '4 à 7 syllabes';
+    var tightTxt = wc.tight === 'rich' ?
+      'rimes riches : au moins 2 syllabes communes en fin de mot (ex. défaite / parfaite, bagarre / cigare)' :
+      'rimes de famille : même son final prononcé (ex. nuit / bruit, main / vain, feu / jeu, mur / dur)';
+    var rhymeRule = 'RÉGLAGE DE RIMES, À RESPECTER À LA LETTRE :\n' +
+      '- Motif : ' + rc.pattern + ' sur les 4 LIGNES.\n' +
+      '- Rimes par ligne : ' + perWord + '.\n' +
+      '- Schéma exact : ' + sch + '\n' +
+      '- Longueur visée par demi-vers : ' + lenTxt + '.\n' +
+      '- ' + tightTxt + '.\n';
+    var schemeBlock = 'EXEMPLE OBLIGATOIRE POUR TON RÉGLAGE (' + rc.pattern + ', ' + rc.perLine + ' rime' + (rc.perLine > 1 ? 's' : '') + ' par ligne) — recopie la forme :\n' +
+      schemeDemo(rc.pattern, rc.perLine) + '\n' +
+      'Lecture de l\'exemple : la lettre entre parenthèses donne la POSITION de chaque demi-vers. Le A du 1er demi-vers de L1 rime avec le A du 1er demi-vers de L2. Le B du 2e demi-vers de L1 rime avec le B du 2e demi-vers de L2. Deux demi-vers d\'une même ligne ne riment pas entre eux, sauf si leurs lettres sont identiques (ex. A,A).\n' +
+      (rc.perLine > 1 ? 'INTERDIT pour ce réglage : écrire une seule rime par ligne, sans virgule, en ' + wrongScheme(rc.pattern) + '. Ce schéma ne rime qu\'en fin de ligne et ne correspond PAS à ' + sch + '. Ici chaque ligne imprimée porte ' + rc.perLine + ' demi-vers, donc ' + (rc.perLine - 1) + ' virgule' + (rc.perLine > 2 ? 's' : '') + ' à l\'intérieur, et une seule virgule ou un seul point à la fin.\n' : '') +
+      'Le PLAN plus bas et cet EXEMPLE disent la même chose : ne change ni l\'ordre des lettres, ni le nombre de demi-vers par ligne.\n' +
+      'Les exemples sont en français pour montrer la forme : écris les paroles dans la langue demandée.\n';
+
     var sys = "Tu es une parolière professionnelle, spécialiste des rimes et du jeu Tom Clancy's Rainbow Six Siege X. " +
       'Tu écris des paroles originales, chantables et justes. ' +
       'Tu ne réponds qu\'avec les paroles demandées, jamais avec des explications.';
@@ -849,23 +961,9 @@ main{padding-top:16px}
       '- Une ligne à 1 lettre (ex. A) = un vers normal, sans virgule à l\'intérieur.\n' +
       '- Une même lettre = une même famille de rimes. Des lettres différentes ne riment pas ensemble.\n' +
       '- Ponctuation imposée dans chaque quatrain : ligne 1 finit par une virgule, ligne 2 par un point, ligne 3 par une virgule, ligne 4 par un point.\n' +
-      'COMMENT ÉCRIRE UN QUATRAIN (A,B/A,B/C,D/C,D) — 4 lignes imprimées :\n' +
-      'rime A, rime B,\n' +
-      'rime A, rime B.\n' +
-      'rime C, rime D,\n' +
-      'rime C, rime D.\n' +
-      'INTERDIT — ceci est (A/A/B/B), ce n\'est PAS (A,B/A,B/C,D/C,D) :\n' +
-      'rime A,\n' +
-      'rime A,\n' +
-      'rime B,\n' +
-      'rime B.\n' +
-      'Ne mets JAMAIS deux lettres du plan sur deux lignes différentes.\n' +
-      'RIMES : A est le premier demi-vers, B le second. Le A de la ligne 1 rime avec le A de la ligne 2. Les deux demi-vers d\'une même ligne n\'ont pas à rimer entre eux.\n' +
-      'Exemple (A/A/B/B) — 4 lignes, une rime par ligne :\n' +
-      'vers 1,\n' +
-      'vers 2.\n' +
-      'vers 3,\n' +
-      'vers 4.\n' +
+      schemeBlock +
+      '\n' +
+
       'Règles obligatoires :\n' +
       '1. Ne change jamais l\'ordre des lettres ni le nombre de demi-vers par ligne.\n' +
       '2. Écris chaque nom de section seul sur sa ligne, entre crochets, puis toutes ses lignes.\n' +
@@ -875,9 +973,11 @@ main{padding-top:16px}
       '6. Sépare chaque strophe (chaque quatrain) de la suivante par une ligne vide.\n' +
       '7. Varie le premier mot des vers : au maximum 2 vers par section commencent par le même mot, et jamais deux vers de suite par le même mot. Évite les séries de « Tu… », « Je… », « Il… ».\n' +
       '8. Deux rimes identiques = même son final prononcé. On ignore les lettres muettes et le -s du pluriel : « profil » rime avec « difficiles » (son « il »), « niveau » rime avec « mot » (son « o »).\n' +
-      '9. Rythme : garde un nombre de syllabes proche entre les demi-vers d\'une même ligne (4 à 8 syllabes par demi-vers). Le refrain doit être simple et chantable.\n' +
+      '9. Rythme : garde un nombre de syllabes proche entre les demi-vers d\'une même ligne (' + lenTxt + '). Le refrain doit être simple et chantable.\n' +
       '10. Pas de rime du même mot, pas de cliché, pas de vers répété deux fois hors refrain.\n' +
-      'Avant de répondre, relis chaque fin de ligne et corrige les rimes et la ponctuation.\n' +
+      '11. Une lettre ne sert qu\'aux lignes indiquées dans le schéma. Si le schéma est (A,B/A,B/C,D/C,D), le C n\'apparaît jamais sur les lignes 1 ou 2.\n' +
+      '12. Avant d\'envoyer, écris pour toi la liste des fins de demi-vers par lettre (A : … / … , B : … / …) et vérifie qu\'elles riment 2 à 2. Corrige ce qui ne rime pas.\n' +
+      'Avant de répondre, relis chaque fin de demi-vers, chaque virgule et chaque point.\n' +
       'Commence par une ligne "TITRE: <titre de la chanson>".\n' +
       'Aucune explication, aucune traduction.';
     return { sys: sys, user: user };
@@ -1085,7 +1185,7 @@ main{padding-top:16px}
         issues.push('section ' + s.name + ' : le mot « ' + over + ' » commence ' + starts[over] + ' lignes sur ' + lines.length + ', varie les débuts de vers (maximum ' + limit + ')');
       }
       if (s.scheme.length) {
-        var fams = {}, reported = 0;
+        var fams = {}, reported = 0, cap = s.scheme[0].length >= 3 ? 8 : 4;
         lines.forEach(function (l, i) {
           var hl = s.scheme[i % s.scheme.length];
           if (!hl || hl.length < 2) return;
@@ -1096,18 +1196,18 @@ main{padding-top:16px}
             var key = w ? rhymeKey(w) : '';
             if (!key) return;
             var id = q + '|' + letter;
-            (fams[id] = fams[id] || []).push({ w: w, k: key });
+            (fams[id] = fams[id] || []).push({ w: w, k: key, line: i + 1 });
           });
         });
         Object.keys(fams).forEach(function (id) {
-          if (reported >= 4) return;
+          if (reported >= cap) return;
           var list = fams[id], a = null, b = null;
           for (var j = 1; j < list.length; j++) {
             if (list[j].k !== list[0].k) { a = list[0]; b = list[j]; break; }
           }
           if (!a) return;
           reported++;
-          issues.push('section ' + s.name + ' : « ' + a.w + ' » et « ' + b.w + ' » ne riment pas (sons « ' + a.k + ' » et « ' + b.k + ' »)');
+          issues.push('section ' + s.name + ', rime ' + id.split('|')[1] + ' (lignes ' + a.line + ' et ' + b.line + ') : « ' + a.w + ' » et « ' + b.w + ' » ne riment pas (sons « ' + a.k + ' » et « ' + b.k + ' »)');
         });
       }
     });
@@ -1125,10 +1225,14 @@ main{padding-top:16px}
 
   function rhymeCheckPrompt(text, sections) {
     var sys = "Tu es une parolière professionnelle, spécialiste des rimes et du jeu Tom Clancy's Rainbow Six Siege X. Tu es très sévère sur les rimes.";
-    var user = 'Plan de rimes :\n' + planText(sections) + '\nParoles à vérifier :\n' + text + '\n\n' +
+    var rc = rhymeChoice();
+    var user = 'Plan de rimes :\n' + planText(sections) + '\n\n' +
+      'Exemple de forme attendue (' + rc.pattern + ', ' + rc.perLine + ' rime' + (rc.perLine > 1 ? 's' : '') + ' par ligne) :\n' +
+      schemeDemo(rc.pattern, rc.perLine) + '\n\n' +
+      'Paroles à vérifier :\n' + text + '\n\n' +
       'Vérifie trois choses :\n' +
-      '1. Chaque ligne a le bon nombre de demi-vers (une virgule entre les demi-vers quand le plan en demande 2).\n' +
-      '2. Les fins de demi-vers d\'une même lettre riment vraiment entre elles (même son final). Des lettres différentes ne riment pas.\n' +
+      '1. Chaque ligne a le bon nombre de demi-vers (une virgule entre les demi-vers quand le plan en demande 2 ou 3).\n' +
+      '2. Les fins de demi-vers de même POSITION et de même lettre riment vraiment entre elles (même son final). Des lettres différentes ne riment pas. Une rime entre les deux demi-vers d\'une même ligne ne compte pas.\n' +
       '3. Le premier mot des vers est varié : corrige les séries du même mot (« Tu… Tu… Tu… »).\n\n' +
       'Juge la rime sur le SON final prononcé, pas sur l\'orthographe. Les lettres muettes et le -s du pluriel ne comptent pas.\n' +
       'Exemples de bonnes rimes : profil / difficiles (son « il »), niveau / mot (son « o »), gagner / payer (son « é »).\n' +
@@ -1455,15 +1559,22 @@ main{padding-top:16px}
   structEl.value = store.get('struct', DEFAULT_STRUCT);
   structEl.addEventListener('input', function () { store.set('struct', structEl.value); });
   var schemeSel = $('#rhymeScheme'), perSel = $('#rhymesPerLine');
+  var lenSel = $('#verseLen'), tightSel = $('#rhymeTight');
   if (schemeSel) schemeSel.value = store.get('scheme', 'AABB');
   if (perSel) perSel.value = String(store.get('perLine', 2));
+  if (lenSel) lenSel.value = store.get('verseLen', 'mid');
+  if (tightSel) tightSel.value = store.get('rhymeTight', 'fam');
   function onRhymeChange() {
     if (schemeSel) store.set('scheme', schemeSel.value);
     if (perSel) store.set('perLine', parseInt(perSel.value, 10) || 1);
+    if (lenSel) store.set('verseLen', lenSel.value);
+    if (tightSel) store.set('rhymeTight', tightSel.value);
     applyRhymeUI();
   }
   if (schemeSel) schemeSel.addEventListener('change', onRhymeChange);
   if (perSel) perSel.addEventListener('change', onRhymeChange);
+  if (lenSel) lenSel.addEventListener('change', onRhymeChange);
+  if (tightSel) tightSel.addEventListener('change', onRhymeChange);
   $('#verLabel').textContent = 'v' + APP_VERSION;
   $('#appVer').textContent = 'v' + APP_VERSION;
   $('#appBuild').textContent = APP_BUILD;
