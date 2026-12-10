@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.0.12">
-<meta name="app-build" content="2026-12-10-13">
+<meta name="app-version" content="1.0.13">
+<meta name="app-build" content="2026-12-10-14">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -157,7 +157,7 @@ main{padding-top:16px}
   <div class="wrap">
     <div class="row">
       <div class="txt">
-        Mise à jour <b id="ubVer">v1.0.12</b> disponible !
+        Mise à jour <b id="ubVer">v1.0.13</b> disponible !
         <div id="ubMsg" class="ubmsg"></div>
       </div>
       <button id="ubInstall" class="btn sm install" type="button">Installer</button>
@@ -171,7 +171,7 @@ main{padding-top:16px}
     <div class="logo">♪</div>
     <div style="flex:1;min-width:0">
       <h1>Music Maker</h1>
-      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.12</span></div>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.13</span></div>
     </div>
     <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
@@ -291,7 +291,7 @@ main{padding-top:16px}
 
     <div class="card" style="margin-top:14px">
       <div class="lbl2">APPLICATION</div>
-      <div class="kv"><span>Version</span><b id="appVer">v1.0.12</b></div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.0.13</b></div>
       <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
       <div class="kv"><span>Mise à jour</span><b>automatique</b></div>
       <div id="updMsg" class="hint">Vérification au lancement…</div>
@@ -794,6 +794,8 @@ main{padding-top:16px}
       '4. Écris toutes les sections en entier, jusqu\'à la dernière ligne du dernier quatrain. Ne t\'arrête pas au milieu.\n' +
       '5. Respecte le nombre de lignes annoncé pour chaque section.\n' +
       '6. Sépare chaque strophe (chaque quatrain) de la suivante par une ligne vide.\n' +
+      '7. Varie le premier mot des vers : au maximum 2 vers par section commencent par le même mot, et jamais deux vers de suite par le même mot. Évite les séries de « Tu… », « Je… », « Il… ».\n' +
+      '8. Deux rimes identiques = même son final prononcé. On ignore les lettres muettes et le -s du pluriel : « profil » rime avec « difficiles » (son « il »), « niveau » rime avec « mot » (son « o »).\n' +
       'Avant de répondre, relis chaque fin de ligne et corrige les rimes et la ponctuation.\n' +
       'Commence par une ligne "TITRE: <titre de la chanson>".\n' +
       'Aucune explication, aucune traduction.';
@@ -915,6 +917,17 @@ main{padding-top:16px}
           break;
         }
       }
+      var starts = {}, over = null;
+      lines.forEach(function (l) {
+        var w = (/^[^\s,.;:!?]+/.exec(l) || [''])[0].toLowerCase();
+        if (!w) return;
+        starts[w] = (starts[w] || 0) + 1;
+        if (!over || starts[w] > starts[over]) over = w;
+      });
+      var limit = Math.max(2, Math.ceil(lines.length / 3));
+      if (over && starts[over] > limit) {
+        issues.push('section ' + s.name + ' : le mot « ' + over + ' » commence ' + starts[over] + ' lignes sur ' + lines.length + ', varie les débuts de vers (maximum ' + limit + ')');
+      }
     });
     return issues;
   }
@@ -931,11 +944,15 @@ main{padding-top:16px}
   function rhymeCheckPrompt(text, sections) {
     var sys = "Tu es une parolière professionnelle, spécialiste des rimes et du jeu Tom Clancy's Rainbow Six Siege X. Tu es très sévère sur les rimes.";
     var user = 'Plan de rimes :\n' + planText(sections) + '\nParoles à vérifier :\n' + text + '\n\n' +
-      'Vérifie deux choses :\n' +
+      'Vérifie trois choses :\n' +
       '1. Chaque ligne a le bon nombre de demi-vers (une virgule entre les demi-vers quand le plan en demande 2).\n' +
-      '2. Les fins de demi-vers d\'une même lettre riment vraiment entre elles (même son final). Des lettres différentes ne riment pas.\n\n' +
+      '2. Les fins de demi-vers d\'une même lettre riment vraiment entre elles (même son final). Des lettres différentes ne riment pas.\n' +
+      '3. Le premier mot des vers est varié : corrige les séries du même mot (« Tu… Tu… Tu… »).\n\n' +
+      'Juge la rime sur le SON final prononcé, pas sur l\'orthographe. Les lettres muettes et le -s du pluriel ne comptent pas.\n' +
+      'Exemples de bonnes rimes : profil / difficiles (son « il »), niveau / mot (son « o »), gagner / payer (son « é »).\n' +
+      'Exemples de rimes fausses à corriger : gagner / adresse, gars / son.\n\n' +
       'Si tout est correct, réponds seulement : OK\n' +
-      'Sinon, réécris la chanson complète et corrigée, au même format, sans aucune explication.';
+      'Sinon, réécris la chanson complète et corrigée, au même format, sans aucune explication. Ne change pas les rimes qui sont justes.';
     return { sys: sys, user: user, temp: 0.3 };
   }
 
