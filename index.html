@@ -234,10 +234,28 @@ main{padding-top:16px}
           </select></div>
         </div>
       </div>
+      <div class="grid2">
+        <div class="field">
+          <label class="lbl" for="rhymeScheme">Ordre des rimes</label>
+          <div class="sel"><select id="rhymeScheme">
+            <option value="AABB">AABB — deux vers, puis deux autres</option>
+            <option value="ABAB">ABAB — rimes croisées</option>
+            <option value="ABBA">ABBA — rimes embrassées</option>
+          </select></div>
+        </div>
+        <div class="field">
+          <label class="lbl" for="rhymesPerLine">Rimes par ligne</label>
+          <div class="sel"><select id="rhymesPerLine">
+            <option value="1">1 rime — un demi-vers</option>
+            <option value="2" selected>2 rimes — deux demi-vers</option>
+            <option value="3">3 rimes — trois demi-vers</option>
+          </select></div>
+        </div>
+      </div>
       <div class="field">
         <label class="lbl" for="struct">Structure et rimes (modifiable)</label>
         <textarea id="struct" rows="5" spellcheck="false" autocapitalize="off" placeholder="[Couplet 1]{4 quatrains}(A,B/A,B/C,D/C,D)"></textarea>
-        <div class="hint">[] = section · {} = quatrains · () = schéma : <b>/</b> sépare les lignes, <b>,</b> sépare les demi-vers d'une ligne.<br>Exemple : <b>[Couplet 1]{4 quatrains}(A,B/A,B/C,D/C,D)</b> = 2 demi-vers par ligne, fin de ligne , puis .</div>
+        <div class="hint">Les deux menus ci-dessus écrivent le schéma ici. Tu peux aussi l'écrire à la main : <b>[]</b> = section, <b>{}</b> = quatrains, <b>()</b> = schéma, <b>/</b> sépare les lignes, <b>,</b> sépare les demi-vers.<br>Exemple AABB + 2 rimes : <b>[Couplet 1]{4 quatrains}(A,B/A,B/C,D/C,D)</b>.</div>
       </div>
       <button id="btnGen" class="btn btnGen primary block" type="button">✦ Générer les paroles</button>
       <div id="genHint" class="hint"></div>
@@ -712,6 +730,43 @@ main{padding-top:16px}
     '[Couplet 2]{4 quatrains}(A,B/A,B/C,D/C,D)\n' +
     '[Refrain]{2 quatrains}(A/A/B/B)';
 
+  /* Motif AABB / ABAB / ABBA + nombre de rimes par ligne -> schéma de la structure. */
+  function buildScheme(pattern, perLine) {
+    var pat = String(pattern || 'ABAB').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    while (pat.length < 4 && pat) pat += pat.charAt(pat.length - 1);
+    var per = parseInt(perLine, 10);
+    if (!per || per < 1) per = 1;
+    if (per > 3) per = 3;
+    var base = {}, next = 0;
+    pat.split('').forEach(function (c) {
+      if (base[c] == null) { base[c] = next; next += per; }
+    });
+    var ABC = 'ABCDEFGHIJKLMNOP';
+    return pat.split('').map(function (c) {
+      var one = [];
+      for (var k = 0; k < per; k++) one.push(ABC.charAt(base[c] + k));
+      return one.join(',');
+    }).join('/');
+  }
+
+  function rhymeChoice() {
+    var sch = $('#rhymeScheme'), per = $('#rhymesPerLine');
+    return { pattern: sch ? sch.value : 'ABAB', perLine: per ? (parseInt(per.value, 10) || 1) : 2 };
+  }
+
+  function applyRhymeUI() {
+    var st = $('#struct');
+    if (!st) return;
+    var c = rhymeChoice(), sch = buildScheme(c.pattern, c.perLine);
+    var txt = (st.value || '').trim() || DEFAULT_STRUCT;
+    if (!/\([^)]*\)/.test(txt)) txt = DEFAULT_STRUCT;
+    txt = txt.replace(/(\[[^\]]+\]\s*(?:\{[^}]*\})?\s*)\([^)]*\)/g, function (all, head) {
+      return head + '(' + sch + ')';
+    });
+    st.value = txt;
+    store.set('struct', txt);
+  }
+
   /* Le / separe les lignes. La virgule separe les demi-vers d'une meme ligne. */
   function schemeLines(str) {
     var out = [];
@@ -771,6 +826,12 @@ main{padding-top:16px}
     var st = $('#style').value, mood = $('#mood').value, lg = $('#lang').value;
     var struct = $('#struct').value.trim() || DEFAULT_STRUCT;
     var plan = planText(buildPlan(struct));
+    var rc = rhymeChoice();
+    var perWord = rc.perLine === 1 ? 'un demi-vers (une rime)' : rc.perLine + ' demi-vers (' + rc.perLine + ' rimes)';
+    var rhymeRule = 'Motif de rimes du quatrain : ' + rc.pattern + ' sur les 4 LIGNES. ' +
+      'Chaque ligne porte ' + perWord + '. ' +
+      'Les demi-vers de même lettre riment entre eux (même son final) ; deux lettres différentes ne riment pas.\n' +
+      (rc.perLine === 3 ? 'Avec 3 demi-vers par ligne, garde chaque demi-vers très court (3 à 5 syllabes) et le même rythme d\'une ligne à l\'autre.\n' : '');
     var sys = "Tu es une parolière professionnelle, spécialiste des rimes et du jeu Tom Clancy's Rainbow Six Siege X. " +
       'Tu écris des paroles originales, chantables et justes. ' +
       'Tu ne réponds qu\'avec les paroles demandées, jamais avec des explications.';
@@ -780,6 +841,7 @@ main{padding-top:16px}
       'Ambiance : ' + mood + '\n\n' +
       'Structure demandée :\n' + struct + '\n\n' +
       (plan ? ('PLAN IMPOSÉ, ligne par ligne :\n' + plan + '\n') : '') +
+      rhymeRule +
       'Règles de notation :\n' +
       '- Le symbole / sépare les lignes imprimées.\n' +
       '- La virgule sépare les demi-vers d\'une même ligne : ils restent sur LA MÊME ligne imprimée.\n' +
@@ -934,6 +996,21 @@ main{padding-top:16px}
     return m ? m[0] : s;
   }
 
+  /* Nombre de syllabes approximatif (e muet final ignoré). */
+  function syllables(txt) {
+    var s = String(txt || '').toLowerCase();
+    if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    var n = 0;
+    s.split(/[^a-z]+/).forEach(function (w) {
+      if (!w) return;
+      var g = w.match(/[aeiouy]+/g) || [];
+      var c = g.length;
+      if (c > 1 && /e$/.test(w)) c--;
+      n += c;
+    });
+    return n;
+  }
+
   function lastWord(line) {
     var parts = String(line || '').replace(/[.,!?;:"'«»«»]/g, ' ').trim().split(/\s+/);
     var w = parts.length ? parts[parts.length - 1] : '';
@@ -980,6 +1057,29 @@ main{padding-top:16px}
         starts[w] = (starts[w] || 0) + 1;
         if (!over || starts[w] > starts[over]) over = w;
       });
+      if (s.scheme.length && s.scheme[0].length >= 2) {
+        var perHalf = s.scheme[0].length;
+        for (var k = 0; k < perHalf; k++) {
+          var lens = [], bad = false;
+          for (var q2 = 0; q2 < s.quatrains; q2++) {
+            for (var li = 0; li < s.scheme.length; li++) {
+              var lx = lines[q2 * s.scheme.length + li];
+              if (!lx) continue;
+              var sg = lx.replace(/\s*[.,]\s*$/, '').split(',');
+              if (sg[k] == null) continue;
+              lens.push(syllables(sg[k]));
+            }
+          }
+          if (lens.length > 1) {
+            var mx = Math.max.apply(null, lens), mn = Math.min.apply(null, lens);
+            if (mx - mn >= 6) {
+              bad = true;
+              issues.push('section ' + s.name + ' : demi-vers ' + (k + 1) + ' irréguliers (' + mn + ' à ' + mx + ' syllabes), garde un rythme proche');
+            }
+          }
+          if (bad) break;
+        }
+      }
       var limit = Math.max(2, Math.ceil(lines.length / 3));
       if (over && starts[over] > limit) {
         issues.push('section ' + s.name + ' : le mot « ' + over + ' » commence ' + starts[over] + ' lignes sur ' + lines.length + ', varie les débuts de vers (maximum ' + limit + ')');
@@ -1352,6 +1452,16 @@ main{padding-top:16px}
   var structEl = $('#struct');
   structEl.value = store.get('struct', DEFAULT_STRUCT);
   structEl.addEventListener('input', function () { store.set('struct', structEl.value); });
+  var schemeSel = $('#rhymeScheme'), perSel = $('#rhymesPerLine');
+  if (schemeSel) schemeSel.value = store.get('scheme', 'AABB');
+  if (perSel) perSel.value = String(store.get('perLine', 2));
+  function onRhymeChange() {
+    if (schemeSel) store.set('scheme', schemeSel.value);
+    if (perSel) store.set('perLine', parseInt(perSel.value, 10) || 1);
+    applyRhymeUI();
+  }
+  if (schemeSel) schemeSel.addEventListener('change', onRhymeChange);
+  if (perSel) perSel.addEventListener('change', onRhymeChange);
   $('#verLabel').textContent = 'v' + APP_VERSION;
   $('#appVer').textContent = 'v' + APP_VERSION;
   $('#appBuild').textContent = APP_BUILD;
