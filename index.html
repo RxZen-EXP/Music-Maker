@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.0.1">
-<meta name="app-build" content="2026-12-10-2">
+<meta name="app-version" content="1.0.2">
+<meta name="app-build" content="2026-12-10-3">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -71,6 +71,7 @@ input::placeholder,textarea::placeholder{color:#5b6175}
 .keyrow input{flex:1;min-width:0}
 .hint{font-size:12.5px;color:var(--mut);line-height:1.45;margin-top:6px}
 .hint a{color:#b9a4ff}
+.hint b{color:#cfd3e2;font-weight:600}
 /* --- boutons --- */
 .btn{
   appearance:none;border:1px solid var(--line);background:var(--card2);color:var(--txt);
@@ -151,7 +152,7 @@ main{padding-top:16px}
   <div class="wrap">
     <div class="row">
       <div class="txt">
-        Mise à jour <b id="ubVer">v1.0.1</b> disponible !
+        Mise à jour <b id="ubVer">v1.0.2</b> disponible !
         <div id="ubMsg" class="ubmsg"></div>
       </div>
       <button id="ubInstall" class="btn sm install" type="button">Installer</button>
@@ -165,7 +166,7 @@ main{padding-top:16px}
     <div class="logo">♪</div>
     <div style="flex:1;min-width:0">
       <h1>Music Maker</h1>
-      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.1</span></div>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.2</span></div>
     </div>
     <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
@@ -227,16 +228,13 @@ main{padding-top:16px}
             <option>Créole</option>
           </select></div>
         </div>
-        <div class="field">
-          <label class="lbl" for="len">Longueur</label>
-          <div class="sel"><select id="len">
-            <option>Courte (1 coupl.)</option>
-            <option selected>Normale (2 coupl.)</option>
-            <option>Longue (3 coupl. + pont)</option>
-          </select></div>
-        </div>
       </div>
-      <button id="btnGen" class="btn primary block" type="button">✦ Générer les paroles</button>
+      <div class="field">
+        <label class="lbl" for="struct">Structure et rimes (modifiable)</label>
+        <textarea id="struct" rows="3" spellcheck="false" autocapitalize="off" placeholder="[Couplet 1]{4 quatrains}(A,B/A,B/C,D,C)"></textarea>
+        <div class="hint">[] = section · {} = nombre de quatrains · () = ordre des rimes, ligne par ligne.<br>Exemple : <b>[Couplet 1]{4 quatrains}(A,B/A,B/C,D/C,D)</b></div>
+      </div>
+      <button id="btnGen" class="btn btnGen primary block" type="button">✦ Générer les paroles</button>
       <div id="genHint" class="hint"></div>
     </div>
 
@@ -288,7 +286,7 @@ main{padding-top:16px}
 
     <div class="card" style="margin-top:14px">
       <div class="lbl2">APPLICATION</div>
-      <div class="kv"><span>Version</span><b id="appVer">v1.0.1</b></div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.0.2</b></div>
       <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
       <button id="btnCheck" class="btn block" type="button" style="margin-top:12px">Vérifier les mises à jour</button>
       <div id="updMsg" class="hint"></div>
@@ -627,7 +625,6 @@ main{padding-top:16px}
         });
       }).then(function () {
         var ok = results.filter(function (r) { return r.ok; }).sort(function (a, b) { return a.ms - b.ms; });
-        var bad = results.filter(function (r) { return !r.ok; });
         resultsEl.innerHTML = '';
 
         if (ok.length) {
@@ -677,22 +674,35 @@ main{padding-top:16px}
   });
 
   /* ---------- generation ---------- */
+  var DEFAULT_STRUCT = '[Couplet 1]{4 quatrains}(A,B/A,B/C,D/C,D)\n' +
+    '[Refrain]{2 quatrains}(A,A/B,B)\n' +
+    '[Couplet 2]{4 quatrains}(A,B/A,B/C,D/C,D)\n' +
+    '[Refrain]{2 quatrains}(A,A/B,B)';
+
   function buildPrompt() {
     var theme = $('#theme').value.trim() || 'une chanson sur la vie';
-    var st = $('#style').value, mood = $('#mood').value, lg = $('#lang').value, len = $('#len').value;
-    var structure;
-    if (/Courte/.test(len)) structure = '[Couplet 1], [Refrain], [Refrain final]';
-    else if (/Longue/.test(len)) structure = '[Intro], [Couplet 1], [Refrain], [Couplet 2], [Refrain], [Couplet 3], [Pont], [Refrain final]';
-    else structure = '[Intro], [Couplet 1], [Refrain], [Couplet 2], [Refrain], [Pont], [Refrain final]';
-    var sys = 'Tu es un parolier et compositeur professionnel. Tu écris des paroles originales, chantables, avec de bonnes rimes et un refrain mémorable. Tu réponds uniquement avec les paroles, sans aucune explication.';
+    var st = $('#style').value, mood = $('#mood').value, lg = $('#lang').value;
+    var struct = $('#struct').value.trim() || DEFAULT_STRUCT;
+    var sys = "Tu es une experte de la musique, des rimes et du jeu Tom Clancy's Rainbow Six Siege X. " +
+      'Tu écris des paroles originales, chantables, avec des rimes riches et un refrain mémorable. ' +
+      'Tu connais les opérateurs, les cartes et les tactiques de Rainbow Six Siege X. ' +
+      'Tu respectes à la lettre la structure et l\'ordre des rimes donnés par l\'utilisateur. ' +
+      'Tu réponds uniquement avec les paroles, sans aucune explication.';
     var user = 'Écris une chanson complète en ' + lg + '.\n' +
       'Thème : ' + theme + '\n' +
       'Style musical : ' + st + '\n' +
       'Ambiance : ' + mood + '\n' +
-      'Longueur : ' + len + '\n' +
-      'Structure : ' + structure + '\n' +
+      'Structure et rimes imposées :\n' + struct + '\n\n' +
+      'Règles de notation :\n' +
+      '- [ ... ] = nom de la section. Garde exactement ce nom.\n' +
+      '- { ... } = nombre de quatrains. Un quatrain = 4 lignes.\n' +
+      '- ( ... ) = ordre des rimes, ligne par ligne. La virgule sépare deux lignes, la barre / sépare les groupes.\n' +
+      '- Deux lignes avec la même lettre riment ensemble.\n' +
+      '- N\'écris jamais les lettres de rimes dans les paroles : écris les vrais vers.\n' +
+      '- Si le nombre de quatrains dépasse le schéma, répète le schéma dans le même ordre.\n' +
+      '- Exemple : (A,B/A,B/C,D/C,D) donne 8 lignes avec les rimes A,B,A,B,C,D,C,D.\n\n' +
       'Commence par une ligne "TITRE: <titre de la chanson>".\n' +
-      'Aucun commentaire, aucune traduction.';
+      'Aucune explication, aucune traduction.';
     return { sys: sys, user: user };
   }
 
@@ -918,6 +928,9 @@ main{padding-top:16px}
   });
 
   /* ---------- init ---------- */
+  var structEl = $('#struct');
+  structEl.value = store.get('struct', DEFAULT_STRUCT);
+  structEl.addEventListener('input', function () { store.set('struct', structEl.value); });
   $('#verLabel').textContent = 'v' + APP_VERSION;
   $('#appVer').textContent = 'v' + APP_VERSION;
   $('#appBuild').textContent = APP_BUILD;
