@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.0.2">
-<meta name="app-build" content="2026-12-10-3">
+<meta name="app-version" content="1.0.3">
+<meta name="app-build" content="2026-12-10-4">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -152,7 +152,7 @@ main{padding-top:16px}
   <div class="wrap">
     <div class="row">
       <div class="txt">
-        Mise à jour <b id="ubVer">v1.0.2</b> disponible !
+        Mise à jour <b id="ubVer">v1.0.3</b> disponible !
         <div id="ubMsg" class="ubmsg"></div>
       </div>
       <button id="ubInstall" class="btn sm install" type="button">Installer</button>
@@ -166,7 +166,7 @@ main{padding-top:16px}
     <div class="logo">♪</div>
     <div style="flex:1;min-width:0">
       <h1>Music Maker</h1>
-      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.2</span></div>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.3</span></div>
     </div>
     <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
@@ -231,7 +231,7 @@ main{padding-top:16px}
       </div>
       <div class="field">
         <label class="lbl" for="struct">Structure et rimes (modifiable)</label>
-        <textarea id="struct" rows="3" spellcheck="false" autocapitalize="off" placeholder="[Couplet 1]{4 quatrains}(A,B/A,B/C,D,C)"></textarea>
+        <textarea id="struct" rows="5" spellcheck="false" autocapitalize="off" placeholder="[Couplet 1]{4 quatrains}(A,B/A,B/C,D,C)"></textarea>
         <div class="hint">[] = section · {} = nombre de quatrains · () = ordre des rimes, ligne par ligne.<br>Exemple : <b>[Couplet 1]{4 quatrains}(A,B/A,B/C,D/C,D)</b></div>
       </div>
       <button id="btnGen" class="btn btnGen primary block" type="button">✦ Générer les paroles</button>
@@ -286,7 +286,7 @@ main{padding-top:16px}
 
     <div class="card" style="margin-top:14px">
       <div class="lbl2">APPLICATION</div>
-      <div class="kv"><span>Version</span><b id="appVer">v1.0.2</b></div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.0.3</b></div>
       <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
       <button id="btnCheck" class="btn block" type="button" style="margin-top:12px">Vérifier les mises à jour</button>
       <div id="updMsg" class="hint"></div>
@@ -694,7 +694,7 @@ main{padding-top:16px}
       'Ambiance : ' + mood + '\n' +
       'Structure et rimes imposées :\n' + struct + '\n\n' +
       'Règles de notation :\n' +
-      '- [ ... ] = nom de la section. Garde exactement ce nom.\n' +
+      '- [ ... ] = nom de la section. Garde exactement ce nom et écris-le seul sur sa ligne, entre crochets, avant les vers.\n' +
       '- { ... } = nombre de quatrains. Un quatrain = 4 lignes.\n' +
       '- ( ... ) = ordre des rimes, ligne par ligne. La virgule sépare deux lignes, la barre / sépare les groupes.\n' +
       '- Deux lignes avec la même lettre riment ensemble.\n' +
