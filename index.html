@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.0.4">
-<meta name="app-build" content="2026-12-10-5">
+<meta name="app-version" content="1.0.5">
+<meta name="app-build" content="2026-12-10-6">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -25,7 +25,7 @@ body{
     radial-gradient(900px 500px at 10% -10%,rgba(139,92,246,.26),transparent 65%),
     radial-gradient(800px 520px at 100% 0%,rgba(236,72,153,.18),transparent 60%),
     var(--bg);
-  padding:0 0 calc(86px + env(safe-area-inset-bottom));
+  padding:0 0 calc(86px + var(--kb, 0px) + env(safe-area-inset-bottom));
   overscroll-behavior-y:contain;
 }
 .hidden,[hidden]{display:none!important}
@@ -105,7 +105,7 @@ input::placeholder,textarea::placeholder{color:#5b6175}
 /* --- onglets --- */
 main{padding-top:16px}
 .tabbar{
-  position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;justify-content:center;gap:8px;
+  position:fixed;left:0;right:0;bottom:var(--kb, 0px);z-index:40;display:flex;justify-content:center;gap:8px;
   padding:7px 12px calc(7px + env(safe-area-inset-bottom));
   background:rgba(7,7,13,.9);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   border-top:1px solid var(--line);
@@ -152,7 +152,7 @@ main{padding-top:16px}
   <div class="wrap">
     <div class="row">
       <div class="txt">
-        Mise à jour <b id="ubVer">v1.0.4</b> disponible !
+        Mise à jour <b id="ubVer">v1.0.5</b> disponible !
         <div id="ubMsg" class="ubmsg"></div>
       </div>
       <button id="ubInstall" class="btn sm install" type="button">Installer</button>
@@ -166,7 +166,7 @@ main{padding-top:16px}
     <div class="logo">♪</div>
     <div style="flex:1;min-width:0">
       <h1>Music Maker</h1>
-      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.4</span></div>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.5</span></div>
     </div>
     <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
@@ -286,7 +286,7 @@ main{padding-top:16px}
 
     <div class="card" style="margin-top:14px">
       <div class="lbl2">APPLICATION</div>
-      <div class="kv"><span>Version</span><b id="appVer">v1.0.4</b></div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.0.5</b></div>
       <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
       <div class="kv"><span>Mise à jour</span><b>automatique</b></div>
       <div id="updMsg" class="hint">Vérification au lancement…</div>
@@ -691,28 +691,76 @@ main{padding-top:16px}
     '[Couplet 2]{4 quatrains}(A,B/A,B/C,D/C,D)\n' +
     '[Refrain]{2 quatrains}(A,A/B,B)';
 
+  function parseLetters(grp) {
+    grp = String(grp || '').toUpperCase().replace(/[^A-Z]/g, '');
+    var arr = [];
+    for (var i = 0; i < grp.length; i++) arr.push(grp.charAt(i));
+    return arr;
+  }
+
+  function buildPlan(struct) {
+    var re = /\[([^\]]+)\]\s*(?:\{([^}]*)\})?\s*(?:\(([^)]*)\))?/g;
+    var m, sections = [];
+    while ((m = re.exec(struct))) {
+      var name = (m[1] || '').trim();
+      if (!name) continue;
+      var qm = /\d+/.exec(m[2] || '');
+      var quat = qm ? parseInt(qm[0], 10) : 1;
+      if (!quat || quat < 1) quat = 1;
+      if (quat > 12) quat = 12;
+      var letters = [];
+      if (m[3]) {
+        m[3].split('/').forEach(function (g) {
+          var ls = parseLetters(g);
+          if (ls.length) letters = letters.concat(ls);
+        });
+      }
+      sections.push({ name: name, quatrains: quat, letters: letters });
+    }
+    return sections;
+  }
+
+  function planText(sections) {
+    if (!sections.length) return '';
+    var out = [];
+    sections.forEach(function (s) {
+      var lines = s.quatrains * 4;
+      out.push('« ' + s.name + ' » : exactement ' + lines + ' lignes.');
+      if (s.letters.length) {
+        var parts = [];
+        for (var i = 0; i < lines; i++) {
+          parts.push('L' + (i + 1) + '=' + s.letters[i % s.letters.length]);
+        }
+        out.push('Rimes ligne par ligne : ' + parts.join(' '));
+      }
+      out.push('');
+    });
+    return out.join('\n');
+  }
+
   function buildPrompt() {
     var theme = $('#theme').value.trim() || 'une chanson sur la vie';
     var st = $('#style').value, mood = $('#mood').value, lg = $('#lang').value;
     var struct = $('#struct').value.trim() || DEFAULT_STRUCT;
-    var sys = "Tu es une experte de la musique, des rimes et du jeu Tom Clancy's Rainbow Six Siege X. " +
-      'Tu écris des paroles originales, chantables, avec des rimes riches et un refrain mémorable. ' +
-      'Tu connais les opérateurs, les cartes et les tactiques de Rainbow Six Siege X. ' +
-      'Tu respectes à la lettre la structure et l\'ordre des rimes donnés par l\'utilisateur. ' +
-      'Tu réponds uniquement avec les paroles, sans aucune explication.';
-    var user = 'Écris une chanson complète en ' + lg + '.\n' +
+    var plan = planText(buildPlan(struct));
+    var sys = "Tu es une parolière professionnelle, spécialiste des rimes et du jeu Tom Clancy's Rainbow Six Siege X. " +
+      'Tu écris des paroles originales, chantables et justes. ' +
+      'Tu ne réponds qu\'avec les paroles demandées, jamais avec des explications.';
+    var user = 'Écris une chanson complète en ' + lg + '. Prends le temps nécessaire et vérifie les rimes.\n' +
       'Thème : ' + theme + '\n' +
       'Style musical : ' + st + '\n' +
-      'Ambiance : ' + mood + '\n' +
-      'Structure et rimes imposées :\n' + struct + '\n\n' +
-      'Règles de notation :\n' +
-      '- [ ... ] = nom de la section. Garde exactement ce nom et écris-le seul sur sa ligne, entre crochets, avant les vers.\n' +
-      '- { ... } = nombre de quatrains. Un quatrain = 4 lignes.\n' +
-      '- ( ... ) = ordre des rimes, ligne par ligne. La virgule sépare deux lignes, la barre / sépare les groupes.\n' +
-      '- Deux lignes avec la même lettre riment ensemble.\n' +
-      '- N\'écris jamais les lettres de rimes dans les paroles : écris les vrais vers.\n' +
-      '- Si le nombre de quatrains dépasse le schéma, répète le schéma dans le même ordre.\n' +
-      '- Exemple : (A,B/A,B/C,D/C,D) donne 8 lignes avec les rimes A,B,A,B,C,D,C,D.\n\n' +
+      'Ambiance : ' + mood + '\n\n' +
+      'Structure demandée :\n' + struct + '\n\n' +
+      (plan ? ('PLAN IMPOSÉ, ligne par ligne :\n' + plan + '\n') : '') +
+      'Règles obligatoires :\n' +
+      '1. Chaque lettre du schéma = une ligne de paroles. A,B/A,B = 4 lignes en rimes ABAB.\n' +
+      '2. Ne change jamais l\'ordre des lettres. ABAB et ABCD sont deux schémas différents.\n' +
+      '3. Deux lignes avec la même lettre riment ensemble (même son final). Deux lignes avec des lettres différentes ne riment pas ensemble.\n' +
+      '4. Écris chaque nom de section seul sur sa ligne, entre crochets, puis toutes ses lignes.\n' +
+      '5. N\'écris jamais les lettres de rimes dans les paroles.\n' +
+      '6. Écris toutes les sections en entier, jusqu\'à la dernière ligne du dernier quatrain. Ne t\'arrête pas au milieu.\n' +
+      '7. Respecte le nombre de lignes annoncé pour chaque section.\n' +
+      'Avant de répondre, relis chaque fin de ligne et corrige les rimes fausses.\n' +
       'Commence par une ligne "TITRE: <titre de la chanson>".\n' +
       'Aucune explication, aucune traduction.';
     return { sys: sys, user: user };
@@ -720,59 +768,64 @@ main{padding-top:16px}
 
   function generate(s, key, model, p) {
     var base = baseUrl(s);
+
     if (s.kind === 'google') {
-      var body = {
+      function callG(body) {
+        return http(base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        }, 180000);
+      }
+      return callG({
         contents: [{ role: 'user', parts: [{ text: p.user }] }],
         systemInstruction: { parts: [{ text: p.sys }] },
-        generationConfig: { maxOutputTokens: 2400, temperature: 0.95 }
-      };
-      return http(base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-      }, 120000).then(function (r) {
-        if (!r.ok && r.status === 400) {
-          var body2 = {
-            contents: [{ role: 'user', parts: [{ text: p.sys + '\n\n' + p.user }] }],
-            generationConfig: { maxOutputTokens: 2400, temperature: 0.95 }
-          };
-          return http(base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body2)
-          }, 120000);
-        }
-        return r;
+        generationConfig: { maxOutputTokens: 8192, temperature: 0.65, topP: 0.9 }
+      }).then(function (r) {
+        if (r.ok) return r;
+        return callG({
+          contents: [{ role: 'user', parts: [{ text: p.sys + '\n\n' + p.user }] }],
+          generationConfig: { maxOutputTokens: 4096, temperature: 0.65, topP: 0.9 }
+        });
       }).then(function (r) {
         if (!r.ok) throw new Error(errText(r));
         var cand = ((r.data && r.data.candidates) || [])[0] || {};
         var parts = (cand.content && cand.content.parts) || [];
         var txt = parts.map(function (x) { return x.text || ''; }).join('').trim();
         if (!txt) throw new Error('Réponse vide du modèle.');
-        return txt;
+        return { text: txt, truncated: cand.finishReason === 'MAX_TOKENS' };
       });
     }
 
     if (s.kind === 'anthropic') {
-      return http(base + '/messages', {
-        method: 'POST', headers: headers(s, key),
-        body: JSON.stringify({ model: model, max_tokens: 2600, system: p.sys, messages: [{ role: 'user', content: p.user }] })
-      }, 120000).then(function (r) {
+      function callA(maxTok) {
+        return http(base + '/messages', {
+          method: 'POST', headers: headers(s, key),
+          body: JSON.stringify({ model: model, max_tokens: maxTok, temperature: 0.65, system: p.sys, messages: [{ role: 'user', content: p.user }] })
+        }, 180000);
+      }
+      return callA(8000).then(function (r) {
+        if (r.ok) return r;
+        return callA(4000);
+      }).then(function (r) {
         if (!r.ok) throw new Error(errText(r));
-        return ((r.data.content || []).map(function (x) { return x.text || ''; }).join('')).trim();
+        var txt = ((r.data.content || []).map(function (x) { return x.text || ''; }).join('')).trim();
+        if (!txt) throw new Error('Réponse vide du modèle.');
+        return { text: txt, truncated: r.data.stop_reason === 'max_tokens' };
       });
     }
 
-    var mk = function (messages, field) {
-      var o = { model: model, messages: messages, stream: false };
-      o[field] = 2400;
-      return o;
-    };
-    return http(base + '/chat/completions', {
-      method: 'POST', headers: headers(s, key),
-      body: JSON.stringify(mk([{ role: 'system', content: p.sys }, { role: 'user', content: p.user }], 'max_tokens'))
-    }, 120000).then(function (r) {
-      if (r.ok || !/(max_tokens|temperature|system|role)/i.test(errText(r))) return r;
-      return http(base + '/chat/completions', {
-        method: 'POST', headers: headers(s, key),
-        body: JSON.stringify(mk([{ role: 'user', content: p.sys + '\n\n' + p.user }], 'max_completion_tokens'))
-      }, 120000);
+    function callO(field, limit, extra) {
+      var o = { model: model, messages: [{ role: 'system', content: p.sys }, { role: 'user', content: p.user }], stream: false };
+      o[field] = limit;
+      if (extra) { o.temperature = 0.65; o.top_p = 0.9; }
+      return http(base + '/chat/completions', { method: 'POST', headers: headers(s, key), body: JSON.stringify(o) }, 180000);
+    }
+    return callO('max_tokens', 8000, true).then(function (r) {
+      if (r.ok) return r;
+      if (!/max_tokens|max_completion_tokens|temperature|top_p|system|role|unsupported/i.test(errText(r))) return r;
+      return callO('max_completion_tokens', 8000, false).then(function (r2) {
+        if (r2.ok) return r2;
+        return callO('max_completion_tokens', 3000, false);
+      });
     }).then(function (r) {
       if (!r.ok) throw new Error(errText(r));
       var ch = ((r.data && r.data.choices) || [])[0] || {};
@@ -780,7 +833,7 @@ main{padding-top:16px}
       if (Array.isArray(txt)) txt = txt.map(function (x) { return x.text || ''; }).join('');
       txt = String(txt || '').trim();
       if (!txt) throw new Error('Réponse vide du modèle.');
-      return txt;
+      return { text: txt, truncated: ch.finish_reason === 'length' };
     });
   }
 
@@ -793,8 +846,13 @@ main{padding-top:16px}
     var btn = $('#btnGen');
     btn.disabled = true;
     btn.textContent = 'Génération…';
-    $('#resMeta').textContent = '';
-    generate(s, key, model, buildPrompt()).then(function (txt) {
+    var started = Date.now();
+    $('#resMeta').textContent = 'Génération en cours… 0 s';
+    var tick = setInterval(function () {
+      $('#resMeta').textContent = 'Génération en cours… ' + Math.round((Date.now() - started) / 1000) + ' s';
+    }, 1000);
+    generate(s, key, model, buildPrompt()).then(function (res) {
+      var txt = res.text;
       var title = $('#theme').value.trim() || 'Sans titre';
       var body = txt;
       var m = /^\s*(?:TITRE|TITLE)\s*:\s*(.+)$/im.exec(txt);
@@ -805,18 +863,27 @@ main{padding-top:16px}
       lastSong = { title: title, text: body.trim() };
       $('#resTitle').textContent = title;
       $('#resText').textContent = lastSong.text;
-      $('#resMeta').textContent = 'Généré avec ' + model + ' (' + s.name + ').';
+      var meta = 'Généré avec ' + model + ' (' + s.name + ') en ' + Math.round((Date.now() - started) / 1000) + ' s.';
+      if (res.truncated) meta += ' Réponse coupée par la limite du modèle : allège la structure ou choisis un modèle plus puissant.';
+      var expected = buildPlan($('#struct').value.trim() || DEFAULT_STRUCT);
+      if (expected.length) {
+        var found = 0;
+        expected.forEach(function (sc) { if (txt.indexOf('[' + sc.name + ']') >= 0) found++; });
+        if (found < expected.length) meta += ' Attention : ' + found + ' section(s) sur ' + expected.length + '.';
+      }
+      $('#resMeta').textContent = meta;
       var card = $('#resultCard');
       card.classList.remove('hidden');
       if (typeof card.scrollIntoView === 'function') {
         try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
       }
     }).catch(function (e) {
-      $('#resMeta').textContent = '';
       $('#resultCard').classList.remove('hidden');
       $('#resTitle').textContent = 'Erreur';
       $('#resText').textContent = (e && e.message) ? e.message : 'Erreur inconnue.';
+      $('#resMeta').textContent = '';
     }).then(function () {
+      clearInterval(tick);
       btn.disabled = false;
       btn.textContent = '✦ Générer les paroles';
     });
@@ -878,7 +945,6 @@ main{padding-top:16px}
     return vc > 0 || (vc === 0 && info.build && info.build !== APP_BUILD);
   }
 
-  /* Lit la version en ligne. Si fetch est bloque (WebView sur file://), on passe par version.js. */
   function loadRemoteInfo(done) {
     http(RAW + '?t=' + Date.now(), { method: 'GET', cache: 'no-store' }, 12000).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -978,6 +1044,31 @@ main{padding-top:16px}
       localStorage.removeItem('mm_build');
     } catch (e) {}
     location.reload();
+  });
+
+  /* ---------- clavier mobile : garde le champ visible ---------- */
+  function setKb() {
+    var vv = window.visualViewport;
+    var kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+    document.documentElement.style.setProperty('--kb', Math.round(kb) + 'px');
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', setKb);
+    window.visualViewport.addEventListener('scroll', setKb);
+  }
+  window.addEventListener('resize', setKb);
+  window.addEventListener('orientationchange', setKb);
+  setKb();
+
+  document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    if (!t || !t.tagName) return;
+    if (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA' && t.tagName !== 'SELECT') return;
+    setTimeout(function () {
+      setKb();
+      try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      catch (err) { try { t.scrollIntoView(); } catch (e2) {} }
+    }, 350);
   });
 
   /* ---------- init ---------- */
