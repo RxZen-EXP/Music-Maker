@@ -1205,7 +1205,9 @@ main{padding-top:16px}
         return generate(s, key, model, repairPrompt(best.text, best.issues)).then(function (r) {
           checks++;
           var iss = validateSong(r.text, exp0);
-          if (iss.length < best.issues.length) best = { text: r.text, truncated: r.truncated, issues: iss };
+          var nbLines = function (t) { return String(t || '').split(/\r?\n/).filter(function (x) { return x.trim(); }).length; };
+          var assezLong = nbLines(r.text) >= Math.max(4, Math.floor(nbLines(best.text) / 2));
+          if (assezLong && iss.length < best.issues.length) best = { text: r.text, truncated: r.truncated, issues: iss };
           return fix();
         }, function () { return best; });
       }
