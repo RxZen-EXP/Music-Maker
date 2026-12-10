@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.0.3">
-<meta name="app-build" content="2026-12-10-4">
+<meta name="app-version" content="1.0.4">
+<meta name="app-build" content="2026-12-10-5">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -152,7 +152,7 @@ main{padding-top:16px}
   <div class="wrap">
     <div class="row">
       <div class="txt">
-        Mise à jour <b id="ubVer">v1.0.3</b> disponible !
+        Mise à jour <b id="ubVer">v1.0.4</b> disponible !
         <div id="ubMsg" class="ubmsg"></div>
       </div>
       <button id="ubInstall" class="btn sm install" type="button">Installer</button>
@@ -166,7 +166,7 @@ main{padding-top:16px}
     <div class="logo">♪</div>
     <div style="flex:1;min-width:0">
       <h1>Music Maker</h1>
-      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.3</span></div>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.4</span></div>
     </div>
     <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
@@ -286,10 +286,10 @@ main{padding-top:16px}
 
     <div class="card" style="margin-top:14px">
       <div class="lbl2">APPLICATION</div>
-      <div class="kv"><span>Version</span><b id="appVer">v1.0.3</b></div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.0.4</b></div>
       <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
-      <button id="btnCheck" class="btn block" type="button" style="margin-top:12px">Vérifier les mises à jour</button>
-      <div id="updMsg" class="hint"></div>
+      <div class="kv"><span>Mise à jour</span><b>automatique</b></div>
+      <div id="updMsg" class="hint">Vérification au lancement…</div>
       <div id="repoLine" class="hint"></div>
       <button id="btnReset" class="btn ghost block" type="button" style="margin-top:12px;color:#f87171">Réinitialiser l'app</button>
     </div>
@@ -362,17 +362,29 @@ main{padding-top:16px}
 
   /* ---------- reseau ---------- */
   function http(url, opt, ms) {
-    var ac = new AbortController();
-    var t = setTimeout(function () { ac.abort(); }, ms || 30000);
+    if (typeof fetch !== 'function') return Promise.reject(new Error('fetch indisponible'));
     var o = Object.assign({}, opt || {});
-    o.signal = ac.signal;
+    var t = 0, ac = null;
+    try {
+      if (typeof AbortController === 'function') {
+        ac = new AbortController();
+        o.signal = ac.signal;
+        t = setTimeout(function () { try { ac.abort(); } catch (e) {} }, ms || 30000);
+      }
+    } catch (e) {}
     return fetch(url, o).then(function (r) {
       return r.text().then(function (txt) {
         var data = null;
         try { data = txt ? JSON.parse(txt) : null; } catch (e) {}
         return { ok: r.ok, status: r.status, data: data, text: txt };
       });
-    }).finally(function () { clearTimeout(t); });
+    }).then(function (res) {
+      if (t) clearTimeout(t);
+      return res;
+    }, function (err) {
+      if (t) clearTimeout(t);
+      throw err;
+    });
   }
   function errText(r) {
     try {
@@ -856,30 +868,69 @@ main{padding-top:16px}
     $('#updateBar').classList.remove('hidden');
   }
 
-  function checkUpdate(manual) {
-    var msg = $('#updMsg');
-    if (manual) msg.textContent = 'Vérification…';
-    return http(RAW + '?t=' + Date.now(), { method: 'GET', cache: 'no-store' }, 20000).then(function (r) {
-      if (!r.ok) {
-        if (manual) msg.textContent = 'Vérification impossible (HTTP ' + r.status + '). Vérifie ta connexion.';
-        return;
-      }
+  var UPD_SCRIPT = 'https://raw.githubusercontent.com/' + REPO.owner + '/' + REPO.repo + '/' + REPO.branch + '/version.js';
+  var updTry = 0;
+
+  function updStatus(t) { var el = $('#updMsg'); if (el) el.textContent = t; }
+
+  function isNewer(info) {
+    var vc = CMP(info.version, APP_VERSION);
+    return vc > 0 || (vc === 0 && info.build && info.build !== APP_BUILD);
+  }
+
+  /* Lit la version en ligne. Si fetch est bloque (WebView sur file://), on passe par version.js. */
+  function loadRemoteInfo(done) {
+    http(RAW + '?t=' + Date.now(), { method: 'GET', cache: 'no-store' }, 12000).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
       var info = parseRemote(r.text || '');
-      if (!info.version) {
-        if (manual) msg.textContent = 'Le fichier en ligne n\'a pas de numéro de version.';
+      if (!info.version) throw new Error('fichier invalide');
+      done(null, info);
+    }).catch(function () {
+      var s = document.createElement('script');
+      var fini = false;
+      function clean(err, data) {
+        if (fini) return;
+        fini = true;
+        try { s.remove(); } catch (e) {}
+        done(err, data);
+      }
+      window.mmUpdateInfo = function (data) {
+        if (!data || !data.version) return clean(new Error('info invalide'));
+        clean(null, { version: String(data.version), build: String(data.build || ''), html: '' });
+      };
+      s.onerror = function () { clean(new Error('script bloqué')); };
+      s.src = UPD_SCRIPT + '?t=' + Date.now();
+      try { document.head.appendChild(s); } catch (e) { clean(new Error('script refusé')); }
+      setTimeout(function () { clean(new Error('délai dépassé')); }, 10000);
+    });
+  }
+
+  function checkUpdate() {
+    updStatus('Vérification de mise à jour…');
+    loadRemoteInfo(function (err, info) {
+      if (err) {
+        if (updTry < 2) {
+          updTry++;
+          updStatus('Vérification impossible. Nouvel essai…');
+          setTimeout(checkUpdate, 4000);
+          return;
+        }
+        updStatus('Vérification impossible. Vérifie ta connexion.');
         return;
       }
-      var vc = CMP(info.version, APP_VERSION);
-      var newer = vc > 0 || (vc === 0 && info.build && info.build !== APP_BUILD);
-      if (newer) {
+      updTry = 0;
+      if (isNewer(info)) {
         showBanner(info);
-        if (manual) msg.textContent = 'Nouvelle version v' + info.version + ' disponible.';
+        updStatus('Mise à jour v' + info.version + ' disponible.');
       } else {
-        if (manual) msg.textContent = 'L\'app est à jour (v' + APP_VERSION + ').';
+        updStatus('À jour (v' + APP_VERSION + '). Vérification à chaque lancement.');
       }
-    }).catch(function () {
-      if (manual) msg.textContent = 'Vérification impossible. Vérifie ta connexion.';
     });
+  }
+
+  function useDownload() {
+    $('#ubMsg').textContent = 'Téléchargement du fichier dans le navigateur…';
+    try { window.open(RAW, '_blank'); } catch (e) { try { location.href = RAW; } catch (e2) {} }
   }
 
   function installUpdate() {
@@ -887,7 +938,7 @@ main{padding-top:16px}
     btn.disabled = true;
     btn.textContent = 'Installation…';
     $('#ubMsg').textContent = 'Téléchargement du fichier…';
-    http(RAW + '?t=' + Date.now(), { method: 'GET', cache: 'no-store' }, 40000).then(function (r) {
+    http(RAW + '?t=' + Date.now(), { method: 'GET', cache: 'no-store' }, 30000).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       var info = parseRemote(r.text || '');
       if (!info.version || (r.text || '').length < 5000) throw new Error('fichier invalide');
@@ -896,7 +947,10 @@ main{padding-top:16px}
         localStorage.setItem('mm_ver', info.version);
         localStorage.setItem('mm_build', info.build || '');
       } catch (e) {
-        throw new Error('stockage local plein');
+        btn.disabled = false;
+        btn.textContent = 'Installer';
+        useDownload();
+        return;
       }
       $('#ubMsg').textContent = 'Installé. Redémarrage…';
       setTimeout(function () {
@@ -906,16 +960,15 @@ main{padding-top:16px}
           try { location.reload(); } catch (e2) {}
         }
       }, 450);
-    }).catch(function (e) {
-      $('#ubMsg').textContent = 'Échec : ' + (e && e.message ? e.message : 'erreur');
+    }).catch(function () {
       btn.disabled = false;
       btn.textContent = 'Installer';
+      useDownload();
     });
   }
 
   $('#ubLater').addEventListener('click', function () { $('#updateBar').classList.add('hidden'); });
   $('#ubInstall').addEventListener('click', installUpdate);
-  $('#btnCheck').addEventListener('click', function () { checkUpdate(true); });
 
   $('#btnReset').addEventListener('click', function () {
     if (!confirm('Effacer la mise à jour installée et revenir au code d\'origine ?')) return;
@@ -937,7 +990,7 @@ main{padding-top:16px}
   $('#repoLine').innerHTML = 'Source : <a href="https://github.com/' + REPO.owner + '/' + REPO.repo + '" target="_blank" rel="noopener">github.com/' + REPO.owner + '/' + REPO.repo + '</a>';
   renderService();
   updateGenHint();
-  checkUpdate(false);
+  checkUpdate();
 })();
 </script>
 </body>
