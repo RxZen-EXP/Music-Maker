@@ -796,6 +796,8 @@ main{padding-top:16px}
       '6. Sépare chaque strophe (chaque quatrain) de la suivante par une ligne vide.\n' +
       '7. Varie le premier mot des vers : au maximum 2 vers par section commencent par le même mot, et jamais deux vers de suite par le même mot. Évite les séries de « Tu… », « Je… », « Il… ».\n' +
       '8. Deux rimes identiques = même son final prononcé. On ignore les lettres muettes et le -s du pluriel : « profil » rime avec « difficiles » (son « il »), « niveau » rime avec « mot » (son « o »).\n' +
+      '9. Rythme : garde un nombre de syllabes proche entre les demi-vers d\'une même ligne (4 à 8 syllabes par demi-vers). Le refrain doit être simple et chantable.\n' +
+      '10. Pas de rime du même mot, pas de cliché, pas de vers répété deux fois hors refrain.\n' +
       'Avant de répondre, relis chaque fin de ligne et corrige les rimes et la ponctuation.\n' +
       'Commence par une ligne "TITRE: <titre de la chanson>".\n' +
       'Aucune explication, aucune traduction.';
@@ -888,6 +890,31 @@ main{padding-top:16px}
     return out;
   }
 
+  /* Clé de rime approximative : le son final prononcé, orthographe ignorée. */
+  function rhymeKey(w) {
+    var s = String(w || '').toLowerCase().replace(/[^a-zà-ÿ]/g, '');
+    if (!s || s.length < 2) return '';
+    if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    s = s.replace(/(eaux?|aux?)$/, 'o');
+    s = s.replace(/[sxz]$/, '');
+    s = s.replace(/e$/, '');
+    s = s.replace(/(aient|ais|ait|er|ez|é)$/, 'e');
+    s = s.replace(/[tdp]$/, '');
+    s = s.replace(/au$/, 'o');
+    s = s.replace(/an([^aeiouy]*)$/, 'an$1').replace(/[ae]m([^aeiouy]*)$/, 'an$1');
+    s = s.replace(/(in|ain|ein)([^aeiouy]*)$/, 'in$2').replace(/im([^aeiouy]*)$/, 'in$1');
+    s = s.replace(/on([^aeiouy]*)$/, 'on$1').replace(/om([^aeiouy]*)$/, 'on$1');
+    s = s.replace(/un([^aeiouy]*)$/, 'un$1').replace(/um([^aeiouy]*)$/, 'un$1');
+    var m = /[aeiouy][^aeiouy]*$/.exec(s);
+    return m ? m[0] : s;
+  }
+
+  function lastWord(line) {
+    var parts = String(line || '').replace(/[.,!?;:"'«»«»]/g, ' ').trim().split(/\s+/);
+    var w = parts.length ? parts[parts.length - 1] : '';
+    return /^[a-zà-ÿ'\-]+$/i.test(w) ? w : '';
+  }
+
   function validateSong(text, sections) {
     var got = sectionLines(text), issues = [];
     sections.forEach(function (s) {
@@ -927,6 +954,32 @@ main{padding-top:16px}
       var limit = Math.max(2, Math.ceil(lines.length / 3));
       if (over && starts[over] > limit) {
         issues.push('section ' + s.name + ' : le mot « ' + over + ' » commence ' + starts[over] + ' lignes sur ' + lines.length + ', varie les débuts de vers (maximum ' + limit + ')');
+      }
+      if (s.scheme.length) {
+        var fams = {}, reported = 0;
+        lines.forEach(function (l, i) {
+          var hl = s.scheme[i % s.scheme.length];
+          if (!hl || hl.length < 2) return;
+          var segs = l.replace(/\s*[.,]\s*$/, '').split(',');
+          var q = Math.floor(i / s.scheme.length);
+          hl.forEach(function (letter, k) {
+            var w = lastWord(segs[k] || '');
+            var key = w ? rhymeKey(w) : '';
+            if (!key) return;
+            var id = q + '|' + letter;
+            (fams[id] = fams[id] || []).push({ w: w, k: key });
+          });
+        });
+        Object.keys(fams).forEach(function (id) {
+          if (reported >= 2) return;
+          var list = fams[id], a = null, b = null;
+          for (var j = 1; j < list.length; j++) {
+            if (list[j].k !== list[0].k) { a = list[0]; b = list[j]; break; }
+          }
+          if (!a) return;
+          reported++;
+          issues.push('section ' + s.name + ' : « ' + a.w + ' » et « ' + b.w + ' » ne riment pas (sons « ' + a.k + ' » et « ' + b.k + ' »)');
+        });
       }
     });
     return issues;
