@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.3.0">
-<meta name="app-build" content="2026-12-10-26">
+<meta name="app-version" content="1.3.1">
+<meta name="app-build" content="2026-12-10-27">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -157,7 +157,7 @@ main{padding-top:16px}
   <div class="wrap">
     <div class="row">
       <div class="txt">
-        Mise à jour <b id="ubVer">v1.3.0</b> disponible !
+        Mise à jour <b id="ubVer">v1.3.1</b> disponible !
         <div id="ubMsg" class="ubmsg"></div>
       </div>
       <button id="ubInstall" class="btn sm install" type="button">Installer</button>
@@ -171,7 +171,7 @@ main{padding-top:16px}
     <div class="logo">♪</div>
     <div style="flex:1;min-width:0">
       <h1>Music Maker</h1>
-      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.3.0</span></div>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.3.1</span></div>
     </div>
     <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
@@ -327,7 +327,7 @@ main{padding-top:16px}
 
     <div class="card" style="margin-top:14px">
       <div class="lbl2">APPLICATION</div>
-      <div class="kv"><span>Version</span><b id="appVer">v1.3.0</b></div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.3.1</b></div>
       <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
       <div class="kv"><span>Mise à jour</span><b>automatique</b></div>
       <div id="updMsg" class="hint">Vérification au lancement…</div>
@@ -434,12 +434,31 @@ main{padding-top:16px}
     if (res.status === 429 || res.status === 503 || res.status === 529) return true;
     return /high demand|overloaded|resource_exhausted|rate limit|too many requests|try again later|capacity/i.test(String(res.text || ''));
   }
-  function httpRetry(url, opt, ms, left) {
-    if (left == null) left = 2;
+  /* Quota du jour : relancer ne sert a rien, seul un autre modele aide. */
+  function quotaDay(res) {
+    return /per[\s_-]*day|perday|daily|requests per day|free_tier[^"]*day/i.test(String((res && res.text) || ''));
+  }
+  /* Delai demande par le service ("retryDelay": "17s"). */
+  function retryDelay(res) {
+    var s = String((res && res.text) || '');
+    var m = /"retryDelay"\s*:\s*"([\d.]+)s"/i.exec(s) || /"retry_after"\s*:\s*([\d.]+)/i.exec(s);
+    var t = m ? parseFloat(m[1]) : 0;
+    if (!(t > 0)) t = 2;
+    return Math.min(20, t);
+  }
+  /* Attente visible : l'utilisateur voit que ce n'est pas son quota. */
+  function waitNote(sec) {
+    var el = $('#resMeta');
+    if (el) el.textContent = 'Service saturé : nouvel essai dans ' + Math.ceil(sec) + ' s… (pas ton quota)';
+  }
+  function httpRetry(url, opt, ms, tries, onWait) {
+    if (tries == null) tries = 2;
     return http(url, opt, ms).then(function (r) {
-      if (r.ok || left <= 0 || !busy(r)) return r;
-      return new Promise(function (go) { setTimeout(go, 1500); }).then(function () {
-        return httpRetry(url, opt, ms, left - 1);
+      if (r.ok || tries <= 0 || !busy(r) || quotaDay(r)) return r;
+      var w = retryDelay(r);
+      if (onWait) onWait(w);
+      return new Promise(function (go) { setTimeout(go, w * 1000); }).then(function () {
+        return httpRetry(url, opt, ms, tries - 1, onWait);
       });
     });
   }
@@ -452,6 +471,37 @@ main{padding-top:16px}
       }
     } catch (e) {}
     return (r.text || ('HTTP ' + (r.status || ''))).slice(0, 220);
+  }
+  /* Message clair : limite temporaire, quota du jour, cle ou credit. */
+  function apiError(r) {
+    var raw = String((r && r.text) || '');
+    var short = errText(r);
+    var st = (r && r.status) || 0;
+    var e = new Error('');
+    if (st === 401 || st === 403 || /api[\s_-]?key|unauthenticated|permission[\s_-]?denied|invalid.*key|incorrect api key/i.test(raw)) {
+      e.message = 'Clé refusée par ' + svc().name + '. Vérifie la clé dans « Clés & modèles ».';
+      e.kind = 'key';
+    } else if (st === 404 || /is not found|does not exist|no longer available|unsupported model|not supported for generateContent/i.test(raw)) {
+      e.message = 'Ce modèle n\'est plus disponible. Choisis un autre modèle dans « Clés & modèles ».';
+      e.kind = 'model';
+    } else if (st === 402 || /insufficient_quota|credit balance|payment required/i.test(raw)) {
+      e.message = 'Ce compte ' + svc().name + ' n\'a plus de crédit. Ajoute du crédit ou change de service.';
+      e.kind = 'credit';
+    } else if (quotaDay(r)) {
+      e.message = 'Quota du jour atteint pour ce modèle. Ta clé reste bonne : l\'appli passe à un autre modèle.';
+      e.kind = 'day';
+    } else if (st === 429 || busy(r)) {
+      e.message = 'Le service limite les requêtes pendant quelques secondes. Ce n\'est pas ton quota. Réessaie dans ' + Math.ceil(retryDelay(r)) + ' s.';
+      e.kind = 'min';
+    } else if (st === 400) {
+      e.message = 'Le service refuse la demande. ' + short;
+      e.kind = 'request';
+    } else {
+      e.message = 'Erreur du service (' + (st || 'réseau') + '). ' + short;
+      e.kind = 'other';
+    }
+    e.detail = short;
+    return e;
   }
   function headers(s, key) {
     var h = { 'Content-Type': 'application/json' };
@@ -476,7 +526,7 @@ main{padding-top:16px}
     if (s.kind === 'google') {
       if (!key) return Promise.reject(new Error('Clé API manquante.'));
       return http(baseUrl(s) + '/models?pageSize=1000&key=' + encodeURIComponent(key), { method: 'GET' }, 25000).then(function (r) {
-        if (!r.ok) throw new Error(errText(r));
+        if (!r.ok) throw apiError(r);
         var arr = (r.data && r.data.models) || [];
         return arr.filter(function (m) {
           return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0;
@@ -484,7 +534,7 @@ main{padding-top:16px}
       });
     }
     return http(baseUrl(s) + '/models', { method: 'GET', headers: headers(s, key) }, 25000).then(function (r) {
-      if (!r.ok) throw new Error(errText(r));
+      if (!r.ok) throw apiError(r);
       var arr = (r.data && (r.data.data || r.data.models)) || [];
       if (!Array.isArray(arr)) arr = [];
       return arr.map(function (m) { return String(m.id || m.name || ''); }).filter(Boolean);
@@ -520,7 +570,8 @@ main{padding-top:16px}
     return p.then(function (r) {
       var ms = Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0);
       if (r.ok) return { model: model, ok: true, ms: ms };
-      return { model: model, ok: false, ms: ms, msg: errText(r), status: r.status };
+      var e = apiError(r);
+      return { model: model, ok: false, soft: (e.kind === 'min' || e.kind === 'day'), ms: ms, msg: e.message, status: r.status };
     }).catch(function (e) {
       return { model: model, ok: false, ms: 0, msg: 'Réseau / CORS : ' + (e && e.message ? e.message : 'erreur'), status: 0 };
     });
@@ -677,29 +728,35 @@ main{padding-top:16px}
 
     var t0 = Date.now();
     listModels(s, key).then(function (all) {
-      var cands = all.filter(function (m) { return !SKIP.test(m); });
+      /* Les modeles de discussion d'abord, pour eviter de saturer le service. */
+      var PRE = /flash|mini|gpt-4o|haiku|deepseek|mistral|llama|qwen|command/i;
+      var cands = all.filter(function (m) { return !SKIP.test(m); })
+        .sort(function (a, b) { return (PRE.test(b) ? 1 : 0) - (PRE.test(a) ? 1 : 0); });
       if (!cands.length) throw new Error('Aucun modèle de texte trouvé pour ce service.');
-      var max = 60;
+      var max = 30;
       var truncated = cands.length > max;
       if (truncated) cands = cands.slice(0, max);
 
       var done = 0, results = [];
       testStatus.textContent = 'Test de ' + cands.length + ' modèle' + (cands.length > 1 ? 's' : '') + '…';
-      return pool(cands, 4, function (m) {
+      return pool(cands, 2, function (m) {
         return testOne(s, key, m).then(function (res) {
           results.push(res);
           done++;
           progBar.style.width = Math.round((done / cands.length) * 100) + '%';
           testStatus.textContent = 'Test ' + done + ' / ' + cands.length + '…';
+          return new Promise(function (go) { setTimeout(go, 600); });
         });
       }).then(function () {
         var ok = results.filter(function (r) { return r.ok; }).sort(function (a, b) { return a.ms - b.ms; });
+        var soft = results.filter(function (r) { return !r.ok && r.soft; });
+        var usable = results.filter(function (r) { return r.ok || r.soft; })
+          .map(function (r) { return r.model; }).sort();
         resultsEl.innerHTML = '';
 
-        if (ok.length) {
-          var ids = ok.map(function (r) { return r.model; }).sort();
-          S.models[s.id] = ids;
-          if (ids.indexOf(S.chosen[s.id]) < 0) S.chosen[s.id] = ids[0];
+        if (usable.length) {
+          S.models[s.id] = usable;
+          if (usable.indexOf(S.chosen[s.id]) < 0) S.chosen[s.id] = usable[0];
           store.set('models', S.models);
           store.set('chosen', S.chosen);
           renderModels();
@@ -707,12 +764,15 @@ main{padding-top:16px}
         }
 
         var secs = Math.round((Date.now() - t0) / 1000);
-        testStatus.textContent = ok.length + ' modèle' + (ok.length > 1 ? 's' : '') + ' disponible' + (ok.length > 1 ? 's' : '') +
-          ' sur ' + results.length + ' testé' + (results.length > 1 ? 's' : '') + ' · ' + secs + ' s' +
-          (truncated ? ' · seuls les 60 premiers ont été testés' : '');
+        var nOk = ok.length, nSoft = soft.length;
+        testStatus.textContent = (nOk + nSoft) + ' modèle' + ((nOk + nSoft) > 1 ? 's' : '') + ' utilisable' + ((nOk + nSoft) > 1 ? 's' : '') +
+          ' (' + nOk + ' prêt' + (nOk > 1 ? 's' : '') + (nSoft ? ', ' + nSoft + ' limité' + (nSoft > 1 ? 's' : '') + ' pour le moment' : '') + ')' +
+          ' · ' + results.length + ' testé' + (results.length > 1 ? 's' : '') + ' · ' + secs + ' s' +
+          (truncated ? ' · seuls les ' + max + ' premiers ont été testés' : '');
 
+        var rank = function (r) { return r.ok ? 0 : (r.soft ? 1 : 2); };
         var shown = 0;
-        results.sort(function (a, b) { return (a.ok === b.ok) ? a.model.localeCompare(b.model) : (a.ok ? -1 : 1); });
+        results.sort(function (a, b) { return (rank(a) === rank(b)) ? a.model.localeCompare(b.model) : (rank(a) - rank(b)); });
         results.forEach(function (r) {
           if (shown++ > 90) return;
           var row = document.createElement('div');
@@ -729,8 +789,10 @@ main{padding-top:16px}
           resultsEl.appendChild(row);
         });
 
-        if (!ok.length) {
+        if (!nOk && !nSoft) {
           testStatus.textContent += ' · Aucun modèle ne répond. Vérifie la clé, le service ou le réseau.';
+        } else if (!nOk) {
+          testStatus.textContent += ' · Le service limite les requêtes maintenant, pas ton quota. Réessaie dans une minute.';
         }
       });
     }).catch(function (e) {
@@ -991,7 +1053,7 @@ main{padding-top:16px}
       function callG(body) {
         return httpRetry(base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-        }, 180000);
+        }, 180000, 2, waitNote);
       }
       return callG({
         contents: [{ role: 'user', parts: [{ text: p.user }] }],
@@ -999,12 +1061,13 @@ main{padding-top:16px}
         generationConfig: { maxOutputTokens: 8192, temperature: T, topP: 0.9 }
       }).then(function (r) {
         if (r.ok) return r;
+        if (busy(r)) throw apiError(r);
         return callG({
           contents: [{ role: 'user', parts: [{ text: p.sys + '\n\n' + p.user }] }],
           generationConfig: { maxOutputTokens: 4096, temperature: T, topP: 0.9 }
         });
       }).then(function (r) {
-        if (!r.ok) throw new Error(errText(r));
+        if (!r.ok) throw apiError(r);
         var cand = ((r.data && r.data.candidates) || [])[0] || {};
         var parts = (cand.content && cand.content.parts) || [];
         var txt = parts.map(function (x) { return x.text || ''; }).join('').trim();
@@ -1018,13 +1081,14 @@ main{padding-top:16px}
         return httpRetry(base + '/messages', {
           method: 'POST', headers: headers(s, key),
           body: JSON.stringify({ model: model, max_tokens: maxTok, temperature: T, system: p.sys, messages: [{ role: 'user', content: p.user }] })
-        }, 180000);
+        }, 180000, 2, waitNote);
       }
       return callA(8000).then(function (r) {
         if (r.ok) return r;
+        if (busy(r)) throw apiError(r);
         return callA(4000);
       }).then(function (r) {
-        if (!r.ok) throw new Error(errText(r));
+        if (!r.ok) throw apiError(r);
         var txt = ((r.data.content || []).map(function (x) { return x.text || ''; }).join('')).trim();
         if (!txt) throw new Error('Réponse vide du modèle.');
         return { text: txt, truncated: r.data.stop_reason === 'max_tokens' };
@@ -1035,17 +1099,18 @@ main{padding-top:16px}
       var o = { model: model, messages: [{ role: 'system', content: p.sys }, { role: 'user', content: p.user }], stream: false };
       o[field] = limit;
       if (extra) { o.temperature = T; o.top_p = 0.9; }
-      return httpRetry(base + '/chat/completions', { method: 'POST', headers: headers(s, key), body: JSON.stringify(o) }, 180000);
+      return httpRetry(base + '/chat/completions', { method: 'POST', headers: headers(s, key), body: JSON.stringify(o) }, 180000, 2, waitNote);
     }
     return callO('max_tokens', 8000, true).then(function (r) {
       if (r.ok) return r;
+      if (busy(r)) throw apiError(r);
       if (!/max_tokens|max_completion_tokens|temperature|top_p|system|role|unsupported/i.test(errText(r))) return r;
       return callO('max_completion_tokens', 8000, false).then(function (r2) {
         if (r2.ok) return r2;
         return callO('max_completion_tokens', 3000, false);
       });
     }).then(function (r) {
-      if (!r.ok) throw new Error(errText(r));
+      if (!r.ok) throw apiError(r);
       var ch = ((r.data && r.data.choices) || [])[0] || {};
       var txt = (ch.message && ch.message.content) || ch.text || '';
       if (Array.isArray(txt)) txt = txt.map(function (x) { return x.text || ''; }).join('');
@@ -1298,7 +1363,26 @@ main{padding-top:16px}
     var tick = setInterval(function () {
       $('#resMeta').textContent = 'Génération en cours… ' + Math.round((Date.now() - started) / 1000) + ' s';
     }, 1000);
-    generate(s, key, model, buildPrompt()).then(function (res) {
+    /* Quota du jour atteint : on change de modele au lieu d'afficher « quota epuise ». */
+    function gen(p) {
+      return generate(s, key, model, p).catch(function (e) {
+        if (!e || e.kind !== 'day') throw e;
+        var list = S.models[s.id] || [], i = list.indexOf(model), next = '';
+        for (var k = 1; k < list.length; k++) {
+          var cand = list[(i + k) % list.length];
+          if (cand && cand !== model) { next = cand; break; }
+        }
+        if (!next) throw e;
+        model = next;
+        S.chosen[s.id] = next;
+        store.set('chosen', S.chosen);
+        renderModels();
+        updateGenHint();
+        $('#resMeta').textContent = 'Quota du jour atteint sur un modèle : passage à ' + next + '…';
+        return generate(s, key, model, p);
+      });
+    }
+    gen(buildPrompt()).then(function (res) {
       var exp0 = buildPlan($('#struct').value.trim() || DEFAULT_STRUCT);
       var best = { text: res.text, truncated: res.truncated, issues: exp0.length ? validateSong(res.text, exp0) : [] };
       var round = 0, checks = 1;
@@ -1306,7 +1390,7 @@ main{padding-top:16px}
         if (!best.issues.length || round >= 3) return Promise.resolve(best);
         round++;
         $('#resMeta').textContent = 'Correction de la structure (' + round + '/3)…';
-        return generate(s, key, model, repairPrompt(best.text, best.issues)).then(function (r) {
+        return gen(repairPrompt(best.text, best.issues)).then(function (r) {
           checks++;
           var iss = validateSong(r.text, exp0);
           var nbLines = function (t) { return String(t || '').split(/\r?\n/).filter(function (x) { return x.trim(); }).length; };
@@ -1322,7 +1406,7 @@ main{padding-top:16px}
           if (rt >= 2) return Promise.resolve(cur);
           rt++;
           $('#resMeta').textContent = 'Vérification des rimes… (' + rt + '/2)';
-          return generate(s, key, model, rhymeCheckPrompt(cur.text, exp0)).then(function (r) {
+          return gen(rhymeCheckPrompt(cur.text, exp0)).then(function (r) {
             var reply = r.text.trim();
             if (/^OK\b/i.test(reply)) return { stop: true };
             if (validateSong(reply, exp0).length) return { stop: false, next: null };
@@ -1361,10 +1445,11 @@ main{padding-top:16px}
         try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
       }
     }).catch(function (e) {
+      clearInterval(tick);
       $('#resultCard').classList.remove('hidden');
       $('#resTitle').textContent = 'Erreur';
       $('#resText').textContent = (e && e.message) ? e.message : 'Erreur inconnue.';
-      $('#resMeta').textContent = '';
+      $('#resMeta').textContent = (e && e.detail && e.detail !== e.message) ? 'Détail du service : ' + e.detail : '';
     }).then(function () {
       clearInterval(tick);
       btn.disabled = false;
