@@ -1,0 +1,931 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="app-version" content="1.0.0">
+<meta name="app-build" content="2026-12-10-1">
+<meta name="theme-color" content="#08080f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Music Maker — Paroles IA</title>
+<style>
+:root{
+  --bg:#07070d;--card:#12131f;--card2:#191b2b;--line:rgba(255,255,255,.09);
+  --txt:#f4f5fa;--mut:#9aa1b8;--p1:#8b5cf6;--p2:#ec4899;--ok:#2dd4bf;--err:#f87171;
+  --r:16px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{
+  margin:0;min-height:100vh;color:var(--txt);
+  font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  background:
+    radial-gradient(900px 500px at 10% -10%,rgba(139,92,246,.26),transparent 65%),
+    radial-gradient(800px 520px at 100% 0%,rgba(236,72,153,.18),transparent 60%),
+    var(--bg);
+  padding:0 0 calc(86px + env(safe-area-inset-bottom));
+  overscroll-behavior-y:contain;
+}
+.hidden{display:none!important}
+.wrap{max-width:700px;margin:0 auto;padding:0 16px}
+h1,h2{margin:0;font-weight:700}
+h2{font-size:16px;margin:2px 0 12px}
+p{margin:0}
+/* --- barre de mise a jour --- */
+.updatebar{position:relative;z-index:50;background:linear-gradient(100deg,#0b5f57,#0e4f4a 60%,#123c4b);border-bottom:1px solid rgba(45,212,191,.35);color:#e9fffb}
+.updatebar .row{display:flex;align-items:center;gap:10px;padding:10px 0;flex-wrap:wrap}
+.updatebar .txt{flex:1 1 190px;font-size:13.5px;line-height:1.35}
+.updatebar .txt b{color:#fff}
+.ubmsg{font-size:12px;opacity:.9;margin-top:2px}
+.updatebar .btn.sm{padding:8px 12px;font-size:13px}
+/* --- entete --- */
+header.top{position:sticky;top:0;z-index:30;background:rgba(7,7,13,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.top .row{display:flex;align-items:center;gap:11px;padding:11px 0}
+.logo{width:40px;height:40px;border-radius:13px;flex:0 0 auto;display:grid;place-items:center;font-size:21px;color:#fff;background:linear-gradient(135deg,var(--p1),var(--p2));box-shadow:0 8px 22px -10px rgba(139,92,246,.9)}
+.top h1{font-size:17px;letter-spacing:.2px;line-height:1.2}
+.sub{font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iconbtn{flex:0 0 auto;width:42px;height:42px;display:grid;place-items:center;border-radius:13px;border:1px solid var(--line);background:var(--card2);color:var(--txt);cursor:pointer}
+.iconbtn svg{width:21px;height:21px}
+.iconbtn:active{transform:scale(.96)}
+.iconbtn.on{border-color:rgba(139,92,246,.7);box-shadow:0 0 0 3px rgba(139,92,246,.18)}
+/* --- cartes et champs --- */
+.card{background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0)),var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.field{margin-bottom:12px}
+label.lbl{display:block;font-size:12.5px;color:var(--mut);margin:0 0 6px;font-weight:600;letter-spacing:.2px}
+.lbl2{font-size:10.5px;letter-spacing:1.4px;color:var(--mut);font-weight:700;margin-bottom:6px}
+input[type=text],input[type=password],select,textarea{
+  width:100%;background:#0b0c15;border:1px solid var(--line);color:var(--txt);
+  font:inherit;font-size:15px;padding:12px;border-radius:12px;outline:none;
+}
+textarea{resize:vertical;min-height:78px;line-height:1.45}
+input:focus,select:focus,textarea:focus{border-color:rgba(139,92,246,.75);box-shadow:0 0 0 3px rgba(139,92,246,.16)}
+input::placeholder,textarea::placeholder{color:#5b6175}
+.sel{position:relative}
+.sel::after{content:"\25BE";position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none;font-size:14px}
+.sel select{appearance:none;-webkit-appearance:none;padding-right:36px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+@media (max-width:360px){.grid2{grid-template-columns:1fr}}
+.keyrow{display:flex;gap:8px}
+.keyrow input{flex:1;min-width:0}
+.hint{font-size:12.5px;color:var(--mut);line-height:1.45;margin-top:6px}
+.hint a{color:#b9a4ff}
+/* --- boutons --- */
+.btn{
+  appearance:none;border:1px solid var(--line);background:var(--card2);color:var(--txt);
+  font:inherit;font-weight:600;font-size:14.5px;padding:12px 14px;border-radius:12px;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;
+  transition:transform .06s ease,filter .15s ease;
+}
+.btn:active{transform:scale(.985)}
+.btn[disabled]{opacity:.55;pointer-events:none}
+.btn.primary{border:none;background:linear-gradient(135deg,var(--p1),var(--p2));color:#fff;box-shadow:0 12px 26px -14px rgba(139,92,246,.95)}
+.btn.ghost{background:transparent}
+.btn.sm{padding:9px 11px;font-size:13px;border-radius:10px}
+.btn.block{width:100%}
+.btn.install{background:#2dd4bf;border:none;color:#03231f;font-weight:700}
+/* --- resultat --- */
+.reshead{display:flex;align-items:flex-start;gap:10px;justify-content:space-between;margin-bottom:10px}
+.restitle{font-size:18px;font-weight:700;line-height:1.25}
+.resactions{display:flex;gap:6px;flex:0 0 auto}
+.lyrics{white-space:pre-wrap;word-wrap:break-word;font-size:15.5px;line-height:1.72;color:#eceef7;border-top:1px solid var(--line);padding-top:12px}
+/* --- progres --- */
+.prog{height:7px;border-radius:99px;background:#0b0c15;border:1px solid var(--line);overflow:hidden;margin:10px 0}
+.progbar{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,var(--p1),var(--p2));transition:width .25s ease}
+.results{margin-top:10px;max-height:230px;overflow:auto;border-top:1px solid var(--line);padding-top:8px}
+.rrow{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:5px 0;color:#d6d9e6}
+.dot{width:8px;height:8px;border-radius:99px;flex:0 0 auto;background:var(--err)}
+.dot.ok{background:var(--ok)}
+.rrow .mid{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow .ms{color:var(--mut);font-size:11.5px;flex:0 0 auto}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;padding:7px 0;border-bottom:1px dashed rgba(255,255,255,.07)}
+.kv span{color:var(--mut)}
+/* --- onglets --- */
+main{padding-top:16px}
+.tabbar{
+  position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;justify-content:center;gap:8px;
+  padding:7px 12px calc(7px + env(safe-area-inset-bottom));
+  background:rgba(7,7,13,.9);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border-top:1px solid var(--line);
+}
+.tabbar button{
+  flex:1;max-width:230px;background:none;border:none;color:var(--mut);font:inherit;font-size:11.5px;font-weight:600;
+  display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px;border-radius:12px;cursor:pointer;
+}
+.tabbar button svg{width:21px;height:21px}
+.tabbar button.on{color:#fff}
+.tabbar button.on svg{color:#c4b5fd}
+</style>
+<script>
+/* Charge une mise a jour deja installee avant d'afficher l'interface. */
+(function () {
+  function cmp(a, b) {
+    a = String(a || '0').split('.'); b = String(b || '0').split('.');
+    var n = Math.max(a.length, b.length);
+    for (var i = 0; i < n; i++) {
+      var x = parseInt(a[i] || '0', 10) || 0, y = parseInt(b[i] || '0', 10) || 0;
+      if (x !== y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+  window.mmCmp = cmp;
+  try {
+    var html = localStorage.getItem('mm_html');
+    if (!html) return;
+    var ver = localStorage.getItem('mm_ver') || '';
+    var build = localStorage.getItem('mm_build') || '';
+    var mv = document.querySelector('meta[name="app-version"]');
+    var mb = document.querySelector('meta[name="app-build"]');
+    var cur = mv ? mv.getAttribute('content') : '';
+    var curB = mb ? mb.getAttribute('content') : '';
+    var newer = cmp(ver, cur) > 0 || (cmp(ver, cur) === 0 && build && build !== curB);
+    if (newer) { document.open(); document.write(html); document.close(); }
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+
+<div id="updateBar" class="updatebar hidden">
+  <div class="wrap">
+    <div class="row">
+      <div class="txt">
+        Mise à jour <b id="ubVer">v1.0.0</b> disponible !
+        <div id="ubMsg" class="ubmsg"></div>
+      </div>
+      <button id="ubInstall" class="btn sm install" type="button">Installer</button>
+      <button id="ubLater" class="btn sm ghost" type="button">Plus tard</button>
+    </div>
+  </div>
+</div>
+
+<header class="top">
+  <div class="wrap row">
+    <div class="logo">♪</div>
+    <div style="flex:1;min-width:0">
+      <h1>Music Maker</h1>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.0</span></div>
+    </div>
+    <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section id="tab-create">
+    <div class="card">
+      <div class="field">
+        <label class="lbl" for="theme">Sujet de la chanson</label>
+        <textarea id="theme" rows="3" placeholder="Ex : un été à Marseille, une rupture, la revanche, l'amitié..."></textarea>
+      </div>
+      <div class="grid2">
+        <div class="field">
+          <label class="lbl" for="style">Style musical</label>
+          <div class="sel"><select id="style">
+            <option>Rap / Hip-hop</option>
+            <option>Drill</option>
+            <option>Pop</option>
+            <option>Variété française</option>
+            <option>R&amp;B / Soul</option>
+            <option>Rock</option>
+            <option>Métal</option>
+            <option>Électro / Dance</option>
+            <option>Afrobeat</option>
+            <option>Reggae / Dancehall</option>
+            <option>Country</option>
+            <option>Jazz / Blues</option>
+            <option>Latin / Reggaeton</option>
+            <option>Comédie musicale</option>
+          </select></div>
+        </div>
+        <div class="field">
+          <label class="lbl" for="mood">Ambiance</label>
+          <div class="sel"><select id="mood">
+            <option>Énergique</option>
+            <option>Sombre et mélancolique</option>
+            <option>Joyeuse et solaire</option>
+            <option>Nostalgique</option>
+            <option>Agressive</option>
+            <option>Romantique</option>
+            <option>Motivante</option>
+            <option>Humour</option>
+          </select></div>
+        </div>
+        <div class="field">
+          <label class="lbl" for="lang">Langue</label>
+          <div class="sel"><select id="lang">
+            <option>Français</option>
+            <option>Anglais</option>
+            <option>Espagnol</option>
+            <option>Allemand</option>
+            <option>Italien</option>
+            <option>Portugais</option>
+            <option>Arabe</option>
+            <option>Créole</option>
+          </select></div>
+        </div>
+        <div class="field">
+          <label class="lbl" for="len">Longueur</label>
+          <div class="sel"><select id="len">
+            <option>Courte (1 couplet)</option>
+            <option selected>Normale (2 couplets)</option>
+            <option>Longue (3 couplets + pont)</option>
+          </select></div>
+        </div>
+      </div>
+      <button id="btnGen" class="btn primary block" type="button">✦ Générer les paroles</button>
+      <div id="genHint" class="hint"></div>
+    </div>
+
+    <div id="resultCard" class="card hidden" style="margin-top:14px">
+      <div class="reshead">
+        <div style="min-width:0">
+          <div class="lbl2">PAROLES</div>
+          <div id="resTitle" class="restitle">—</div>
+        </div>
+        <div class="resactions">
+          <button id="btnCopy" class="btn sm ghost" type="button">Copier</button>
+          <button id="btnTxt" class="btn sm ghost" type="button">.txt</button>
+        </div>
+      </div>
+      <div id="resText" class="lyrics"></div>
+      <div id="resMeta" class="hint"></div>
+    </div>
+  </section>
+
+  <section id="tab-keys" class="hidden">
+    <div class="card">
+      <div class="lbl2">CLÉ API</div>
+      <h2>Choisis ton service</h2>
+      <div class="field">
+        <div class="sel"><select id="svcSel"></select></div>
+      </div>
+      <div id="svcHint" class="hint"></div>
+      <div class="field" id="baseWrap" hidden>
+        <label class="lbl" for="baseUrl">Adresse de l'API (compatible OpenAI)</label>
+        <input id="baseUrl" type="text" inputmode="url" placeholder="https://mon-service.com/v1" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label class="lbl" for="apiKey">Ta clé API</label>
+        <div class="keyrow">
+          <input id="apiKey" type="password" placeholder="Colle ta clé ici" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button id="btnEye" class="btn sm ghost" type="button">Voir</button>
+        </div>
+        <div id="keyLink" class="hint"></div>
+      </div>
+      <button id="btnTest" class="btn primary block" type="button" hidden>⚡ Tester les modèles</button>
+      <div id="testStatus" class="hint"></div>
+      <div id="progWrap" class="prog hidden"><div id="progBar" class="progbar"></div></div>
+      <div class="field" id="modelWrap" hidden style="margin-top:12px">
+        <label class="lbl" for="modelSel">Modèle à utiliser</label>
+        <div class="sel"><select id="modelSel"></select></div>
+      </div>
+      <div id="testResults" class="results"></div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="lbl2">APPLICATION</div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.0.0</b></div>
+      <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
+      <button id="btnCheck" class="btn block" type="button" style="margin-top:12px">Vérifier les mises à jour</button>
+      <div id="updMsg" class="hint"></div>
+      <div id="repoLine" class="hint"></div>
+      <button id="btnReset" class="btn ghost block" type="button" style="margin-top:12px;color:#f87171">Réinitialiser l'app</button>
+    </div>
+  </section>
+
+</main>
+
+<nav class="tabbar">
+  <button data-tab="create" class="on" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 4.9 4.9 1.9-4.9 1.9L12 17l-1.9-4.8L5.2 10.3l4.9-1.9L12 3.5z"/><path d="M18.5 16.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/></svg>
+    <span>Créer</span>
+  </button>
+  <button data-tab="keys" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
+    <span>Clés &amp; modèles</span>
+  </button>
+</nav>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var meta = function (n) { var m = document.querySelector('meta[name="' + n + '"]'); return m ? m.getAttribute('content') : ''; };
+  var APP_VERSION = meta('app-version');
+  var APP_BUILD = meta('app-build');
+  var CMP = window.mmCmp || function () { return 0; };
+
+  /* ---------- stockage ---------- */
+  var store = {
+    get: function (k, d) {
+      try { var v = localStorage.getItem('mm_' + k); return v == null ? d : JSON.parse(v); }
+      catch (e) { return d; }
+    },
+    set: function (k, v) { try { localStorage.setItem('mm_' + k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  /* ---------- services ---------- */
+  var SERVICES = [
+    { id: 'google', name: 'Google AI (Gemini)', kind: 'google', base: 'https://generativelanguage.googleapis.com/v1beta', keyUrl: 'https://aistudio.google.com/apikey' },
+    { id: 'openai', name: 'OpenAI (ChatGPT)', kind: 'openai', base: 'https://api.openai.com/v1', keyUrl: 'https://platform.openai.com/api-keys' },
+    { id: 'anthropic', name: 'Anthropic (Claude)', kind: 'anthropic', base: 'https://api.anthropic.com/v1', keyUrl: 'https://console.anthropic.com/settings/keys' },
+    { id: 'groq', name: 'Groq', kind: 'openai', base: 'https://api.groq.com/openai/v1', keyUrl: 'https://console.groq.com/keys' },
+    { id: 'mistral', name: 'Mistral AI', kind: 'openai', base: 'https://api.mistral.ai/v1', keyUrl: 'https://console.mistral.ai/api-keys' },
+    { id: 'openrouter', name: 'OpenRouter', kind: 'openai', base: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/keys' },
+    { id: 'xai', name: 'xAI (Grok)', kind: 'openai', base: 'https://api.x.ai/v1', keyUrl: 'https://console.x.ai' },
+    { id: 'deepseek', name: 'DeepSeek', kind: 'openai', base: 'https://api.deepseek.com/v1', keyUrl: 'https://platform.deepseek.com/api_keys' },
+    { id: 'custom', name: 'Autre service (compatible OpenAI)', kind: 'openai', base: '', keyUrl: '' }
+  ];
+
+  var S = {
+    service: store.get('service', 'google'),
+    keys: store.get('keys', {}),
+    models: store.get('models', {}),
+    chosen: store.get('chosen', {}),
+    base: store.get('base', '')
+  };
+
+  function svc() {
+    for (var i = 0; i < SERVICES.length; i++) if (SERVICES[i].id === S.service) return SERVICES[i];
+    return SERVICES[0];
+  }
+  function baseUrl(s) {
+    if (s.id === 'custom') return (S.base || '').replace(/\/+$/, '');
+    return s.base;
+  }
+  function apiKey() { return (S.keys[S.service] || '').trim(); }
+  function setKey(k) { S.keys[S.service] = k; store.set('keys', S.keys); }
+  function chosenModel() { return S.chosen[S.service] || ''; }
+
+  /* ---------- reseau ---------- */
+  function http(url, opt, ms) {
+    var ac = new AbortController();
+    var t = setTimeout(function () { ac.abort(); }, ms || 30000);
+    var o = Object.assign({}, opt || {});
+    o.signal = ac.signal;
+    return fetch(url, o).then(function (r) {
+      return r.text().then(function (txt) {
+        var data = null;
+        try { data = txt ? JSON.parse(txt) : null; } catch (e) {}
+        return { ok: r.ok, status: r.status, data: data, text: txt };
+      });
+    }).finally(function () { clearTimeout(t); });
+  }
+  function errText(r) {
+    try {
+      if (r.data && r.data.error) {
+        var e = r.data.error;
+        if (typeof e === 'string') return e;
+        return (e.message || JSON.stringify(e)).slice(0, 220);
+      }
+    } catch (e) {}
+    return (r.text || ('HTTP ' + (r.status || ''))).slice(0, 220);
+  }
+  function headers(s, key) {
+    var h = { 'Content-Type': 'application/json' };
+    if (s.kind === 'anthropic') {
+      h['x-api-key'] = key;
+      h['anthropic-version'] = '2023-06-01';
+      h['anthropic-dangerous-direct-browser-access'] = 'true';
+    } else if (s.kind !== 'google') {
+      h['Authorization'] = 'Bearer ' + key;
+    }
+    if (s.id === 'openrouter') {
+      h['HTTP-Referer'] = 'https://github.com/RxZen-EXP/Music-Maker';
+      h['X-Title'] = 'Music Maker';
+    }
+    return h;
+  }
+
+  /* ---------- modeles ---------- */
+  var SKIP = /(embed|tts|whisper|dall-e|moderation|image|audio|realtime|transcri|rerank|veo|imagen|aqa|clip|bge|stable-diffusion|flux|guard|davinci|babbage|curie|text-similarity|text-search|codex|computer-use|sora)/i;
+
+  function listModels(s, key) {
+    if (s.kind === 'google') {
+      if (!key) return Promise.reject(new Error('Clé API manquante.'));
+      return http(baseUrl(s) + '/models?pageSize=1000&key=' + encodeURIComponent(key), { method: 'GET' }, 25000).then(function (r) {
+        if (!r.ok) throw new Error(errText(r));
+        var arr = (r.data && r.data.models) || [];
+        return arr.filter(function (m) {
+          return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0;
+        }).map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+      });
+    }
+    return http(baseUrl(s) + '/models', { method: 'GET', headers: headers(s, key) }, 25000).then(function (r) {
+      if (!r.ok) throw new Error(errText(r));
+      var arr = (r.data && (r.data.data || r.data.models)) || [];
+      if (!Array.isArray(arr)) arr = [];
+      return arr.map(function (m) { return String(m.id || m.name || ''); }).filter(Boolean);
+    });
+  }
+
+  function testOne(s, key, model) {
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    var base = baseUrl(s);
+    var p;
+    if (s.kind === 'google') {
+      p = http(base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'ping' }] }], generationConfig: { maxOutputTokens: 16 } })
+      }, 25000);
+    } else if (s.kind === 'anthropic') {
+      p = http(base + '/messages', {
+        method: 'POST', headers: headers(s, key),
+        body: JSON.stringify({ model: model, max_tokens: 16, messages: [{ role: 'user', content: 'ping' }] })
+      }, 25000);
+    } else {
+      p = http(base + '/chat/completions', {
+        method: 'POST', headers: headers(s, key),
+        body: JSON.stringify({ model: model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 16, stream: false })
+      }, 25000).then(function (r) {
+        if (r.ok || !/max_tokens|max_completion_tokens/i.test(errText(r))) return r;
+        return http(base + '/chat/completions', {
+          method: 'POST', headers: headers(s, key),
+          body: JSON.stringify({ model: model, messages: [{ role: 'user', content: 'ping' }], max_completion_tokens: 16, stream: false })
+        }, 25000);
+      });
+    }
+    return p.then(function (r) {
+      var ms = Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0);
+      if (r.ok) return { model: model, ok: true, ms: ms };
+      return { model: model, ok: false, ms: ms, msg: errText(r), status: r.status };
+    }).catch(function (e) {
+      return { model: model, ok: false, ms: 0, msg: 'Réseau / CORS : ' + (e && e.message ? e.message : 'erreur'), status: 0 };
+    });
+  }
+
+  function pool(items, limit, fn) {
+    var i = 0;
+    var workers = [];
+    var n = Math.min(limit, items.length);
+    for (var w = 0; w < n; w++) {
+      workers.push((function () {
+        function next() {
+          if (i >= items.length) return Promise.resolve();
+          var idx = i++;
+          return Promise.resolve(fn(items[idx], idx)).then(next, next);
+        }
+        return next();
+      })());
+    }
+    return Promise.all(workers);
+  }
+
+  /* ---------- elements ---------- */
+  var keyEl = $('#apiKey'), svcSel = $('#svcSel'), modelSel = $('#modelSel'), modelWrap = $('#modelWrap');
+  var btnTest = $('#btnTest'), testStatus = $('#testStatus'), resultsEl = $('#testResults');
+  var progWrap = $('#progWrap'), progBar = $('#progBar');
+
+  /* ---------- onglets ---------- */
+  function goTab(name) {
+    $('#tab-create').classList.toggle('hidden', name !== 'create');
+    $('#tab-keys').classList.toggle('hidden', name !== 'keys');
+    $('#btnKeys').classList.toggle('on', name === 'keys');
+    Array.prototype.forEach.call(document.querySelectorAll('.tabbar button'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-tab') === name);
+    });
+    window.scrollTo(0, 0);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.tabbar button'), function (b) {
+    b.addEventListener('click', function () { goTab(b.getAttribute('data-tab')); });
+  });
+  $('#btnKeys').addEventListener('click', function () { goTab('keys'); keyEl.focus(); });
+
+  /* ---------- service ---------- */
+  SERVICES.forEach(function (s) {
+    var o = document.createElement('option');
+    o.value = s.id; o.textContent = s.name;
+    svcSel.appendChild(o);
+  });
+
+  function renderService() {
+    var s = svc();
+    svcSel.value = s.id;
+    keyEl.value = S.keys[s.id] || '';
+    $('#svcHint').textContent = s.kind === 'google'
+      ? 'Modèles Gemini. Clé gratuite sur Google AI Studio.'
+      : s.kind === 'anthropic'
+        ? 'Modèles Claude. La clé commence par sk-ant-.'
+        : s.id === 'custom'
+          ? 'Tout service qui parle le format OpenAI (/models et /chat/completions).'
+          : 'Format OpenAI. La clé est envoyée seulement à ce service.';
+    $('#baseWrap').hidden = s.id !== 'custom';
+    $('#baseUrl').value = s.id === 'custom' ? S.base : '';
+    var link = $('#keyLink');
+    link.innerHTML = '';
+    if (s.keyUrl) {
+      var a = document.createElement('a');
+      a.href = s.keyUrl; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = 'Obtenir une clé ' + s.name;
+      link.appendChild(a);
+    }
+    btnTest.hidden = (keyEl.value.trim().length < 8);
+    renderModels();
+    updateGenHint();
+  }
+
+  svcSel.addEventListener('change', function () {
+    S.service = svcSel.value;
+    store.set('service', S.service);
+    testStatus.textContent = '';
+    resultsEl.innerHTML = '';
+    progWrap.classList.add('hidden');
+    renderService();
+  });
+
+  keyEl.addEventListener('input', function () {
+    setKey(keyEl.value);
+    btnTest.hidden = (keyEl.value.trim().length < 8);
+  });
+
+  $('#baseUrl').addEventListener('input', function () {
+    S.base = $('#baseUrl').value.trim();
+    store.set('base', S.base);
+  });
+
+  $('#btnEye').addEventListener('click', function () {
+    var show = keyEl.type === 'password';
+    keyEl.type = show ? 'text' : 'password';
+    $('#btnEye').textContent = show ? 'Cacher' : 'Voir';
+  });
+
+  /* ---------- affichage des modeles ---------- */
+  function renderModels() {
+    var list = S.models[S.service] || [];
+    if (!list.length) {
+      modelWrap.hidden = true;
+      return;
+    }
+    modelWrap.hidden = false;
+    modelSel.innerHTML = '';
+    list.forEach(function (m) {
+      var o = document.createElement('option');
+      o.value = m; o.textContent = m;
+      modelSel.appendChild(o);
+    });
+    var cur = chosenModel();
+    if (cur && list.indexOf(cur) >= 0) modelSel.value = cur;
+    else { modelSel.value = list[0]; S.chosen[S.service] = list[0]; store.set('chosen', S.chosen); }
+  }
+
+  modelSel.addEventListener('change', function () {
+    S.chosen[S.service] = modelSel.value;
+    store.set('chosen', S.chosen);
+    updateGenHint();
+  });
+
+  function updateGenHint() {
+    var s = svc();
+    var m = chosenModel();
+    var hint = $('#genHint');
+    if (!apiKey()) {
+      hint.innerHTML = 'Aucune clé API. Touche le bouton clé en haut, choisis un service et colle ta clé.';
+    } else if (!m) {
+      hint.innerHTML = 'Clé enregistrée. Va dans « Clés &amp; modèles » et touche « Tester les modèles ».';
+    } else {
+      hint.textContent = 'Modèle : ' + m + ' · ' + s.name;
+    }
+  }
+
+  /* ---------- test des modeles ---------- */
+  var testing = false;
+
+  btnTest.addEventListener('click', function () {
+    if (testing) return;
+    var s = svc(), key = apiKey();
+    if (key.length < 8) { testStatus.textContent = 'Entre ta clé API d\'abord.'; return; }
+    if (s.id === 'custom' && !baseUrl(s)) { testStatus.textContent = 'Entre l\'adresse de l\'API.'; return; }
+
+    testing = true;
+    btnTest.disabled = true;
+    testStatus.textContent = 'Lecture de la liste des modèles…';
+    resultsEl.innerHTML = '';
+    progWrap.classList.remove('hidden');
+    progBar.style.width = '0%';
+
+    var t0 = Date.now();
+    listModels(s, key).then(function (all) {
+      var cands = all.filter(function (m) { return !SKIP.test(m); });
+      if (!cands.length) throw new Error('Aucun modèle de texte trouvé pour ce service.');
+      var max = 60;
+      var truncated = cands.length > max;
+      if (truncated) cands = cands.slice(0, max);
+
+      var done = 0, results = [];
+      testStatus.textContent = 'Test de ' + cands.length + ' modèle' + (cands.length > 1 ? 's' : '') + '…';
+      return pool(cands, 4, function (m) {
+        return testOne(s, key, m).then(function (res) {
+          results.push(res);
+          done++;
+          progBar.style.width = Math.round((done / cands.length) * 100) + '%';
+          testStatus.textContent = 'Test ' + done + ' / ' + cands.length + '…';
+        });
+      }).then(function () {
+        var ok = results.filter(function (r) { return r.ok; }).sort(function (a, b) { return a.ms - b.ms; });
+        var bad = results.filter(function (r) { return !r.ok; });
+        resultsEl.innerHTML = '';
+
+        if (ok.length) {
+          var ids = ok.map(function (r) { return r.model; }).sort();
+          S.models[s.id] = ids;
+          if (ids.indexOf(S.chosen[s.id]) < 0) S.chosen[s.id] = ids[0];
+          store.set('models', S.models);
+          store.set('chosen', S.chosen);
+          renderModels();
+          updateGenHint();
+        }
+
+        var secs = Math.round((Date.now() - t0) / 1000);
+        testStatus.textContent = ok.length + ' modèle' + (ok.length > 1 ? 's' : '') + ' disponible' + (ok.length > 1 ? 's' : '') +
+          ' sur ' + results.length + ' testé' + (results.length > 1 ? 's' : '') + ' · ' + secs + ' s' +
+          (truncated ? ' · seuls les 60 premiers ont été testés' : '');
+
+        var shown = 0;
+        results.sort(function (a, b) { return (a.ok === b.ok) ? a.model.localeCompare(b.model) : (a.ok ? -1 : 1); });
+        results.forEach(function (r) {
+          if (shown++ > 90) return;
+          var row = document.createElement('div');
+          row.className = 'rrow';
+          var dot = document.createElement('span');
+          dot.className = 'dot' + (r.ok ? ' ok' : '');
+          var mid = document.createElement('div');
+          mid.className = 'mid';
+          mid.textContent = r.model + (r.ok ? '' : ' — ' + (r.msg || 'indisponible'));
+          var ms = document.createElement('span');
+          ms.className = 'ms';
+          ms.textContent = r.ok ? r.ms + ' ms' : '';
+          row.appendChild(dot); row.appendChild(mid); row.appendChild(ms);
+          resultsEl.appendChild(row);
+        });
+
+        if (!ok.length) {
+          testStatus.textContent += ' · Aucun modèle ne répond. Vérifie la clé, le service ou le réseau.';
+        }
+      });
+    }).catch(function (e) {
+      testStatus.textContent = 'Erreur : ' + (e && e.message ? e.message : 'inconnue');
+      progWrap.classList.add('hidden');
+    }).then(function () {
+      testing = false;
+      btnTest.disabled = false;
+    });
+  });
+
+  /* ---------- generation ---------- */
+  function buildPrompt() {
+    var theme = $('#theme').value.trim() || 'une chanson sur la vie';
+    var st = $('#style').value, mood = $('#mood').value, lg = $('#lang').value, len = $('#len').value;
+    var structure;
+    if (/Courte/.test(len)) structure = '[Couplet 1], [Refrain], [Refrain final]';
+    else if (/Longue/.test(len)) structure = '[Intro], [Couplet 1], [Refrain], [Couplet 2], [Refrain], [Couplet 3], [Pont], [Refrain final]';
+    else structure = '[Intro], [Couplet 1], [Refrain], [Couplet 2], [Refrain], [Pont], [Refrain final]';
+    var sys = 'Tu es un parolier et compositeur professionnel. Tu écris des paroles originales, chantables, avec de bonnes rimes et un refrain mémorable. Tu réponds uniquement avec les paroles, sans aucune explication.';
+    var user = 'Écris une chanson complète en ' + lg + '.\n' +
+      'Thème : ' + theme + '\n' +
+      'Style musical : ' + st + '\n' +
+      'Ambiance : ' + mood + '\n' +
+      'Longueur : ' + len + '\n' +
+      'Structure : ' + structure + '\n' +
+      'Commence par une ligne "TITRE: <titre de la chanson>".\n' +
+      'Aucun commentaire, aucune traduction.';
+    return { sys: sys, user: user };
+  }
+
+  function generate(s, key, model, p) {
+    var base = baseUrl(s);
+    if (s.kind === 'google') {
+      var body = {
+        contents: [{ role: 'user', parts: [{ text: p.user }] }],
+        systemInstruction: { parts: [{ text: p.sys }] },
+        generationConfig: { maxOutputTokens: 2400, temperature: 0.95 }
+      };
+      return http(base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      }, 120000).then(function (r) {
+        if (!r.ok && r.status === 400) {
+          var body2 = {
+            contents: [{ role: 'user', parts: [{ text: p.sys + '\n\n' + p.user }] }],
+            generationConfig: { maxOutputTokens: 2400, temperature: 0.95 }
+          };
+          return http(base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body2)
+          }, 120000);
+        }
+        return r;
+      }).then(function (r) {
+        if (!r.ok) throw new Error(errText(r));
+        var cand = ((r.data && r.data.candidates) || [])[0] || {};
+        var parts = (cand.content && cand.content.parts) || [];
+        var txt = parts.map(function (x) { return x.text || ''; }).join('').trim();
+        if (!txt) throw new Error('Réponse vide du modèle.');
+        return txt;
+      });
+    }
+
+    if (s.kind === 'anthropic') {
+      return http(base + '/messages', {
+        method: 'POST', headers: headers(s, key),
+        body: JSON.stringify({ model: model, max_tokens: 2600, system: p.sys, messages: [{ role: 'user', content: p.user }] })
+      }, 120000).then(function (r) {
+        if (!r.ok) throw new Error(errText(r));
+        return ((r.data.content || []).map(function (x) { return x.text || ''; }).join('')).trim();
+      });
+    }
+
+    var mk = function (messages, field) {
+      var o = { model: model, messages: messages, stream: false };
+      o[field] = 2400;
+      return o;
+    };
+    return http(base + '/chat/completions', {
+      method: 'POST', headers: headers(s, key),
+      body: JSON.stringify(mk([{ role: 'system', content: p.sys }, { role: 'user', content: p.user }], 'max_tokens'))
+    }, 120000).then(function (r) {
+      if (r.ok || !/(max_tokens|temperature|system|role)/i.test(errText(r))) return r;
+      return http(base + '/chat/completions', {
+        method: 'POST', headers: headers(s, key),
+        body: JSON.stringify(mk([{ role: 'user', content: p.sys + '\n\n' + p.user }], 'max_completion_tokens'))
+      }, 120000);
+    }).then(function (r) {
+      if (!r.ok) throw new Error(errText(r));
+      var ch = ((r.data && r.data.choices) || [])[0] || {};
+      var txt = (ch.message && ch.message.content) || ch.text || '';
+      if (Array.isArray(txt)) txt = txt.map(function (x) { return x.text || ''; }).join('');
+      txt = String(txt || '').trim();
+      if (!txt) throw new Error('Réponse vide du modèle.');
+      return txt;
+    });
+  }
+
+  var lastSong = { title: '', text: '' };
+
+  $('#btnGen').addEventListener('click', function () {
+    var s = svc(), key = apiKey(), model = chosenModel();
+    if (!key) { goTab('keys'); testStatus.textContent = 'Ajoute ta clé API pour générer.'; return; }
+    if (!model) { goTab('keys'); testStatus.textContent = 'Touche « Tester les modèles » pour choisir un modèle.'; return; }
+    var btn = $('#btnGen');
+    btn.disabled = true;
+    btn.textContent = 'Génération…';
+    $('#resMeta').textContent = '';
+    generate(s, key, model, buildPrompt()).then(function (txt) {
+      var title = $('#theme').value.trim() || 'Sans titre';
+      var body = txt;
+      var m = /^\s*(?:TITRE|TITLE)\s*:\s*(.+)$/im.exec(txt);
+      if (m) {
+        title = m[1].trim().replace(/^["'«\s]+|["'»\s]+$/g, '');
+        body = txt.replace(m[0], '').replace(/^\s*\n/, '');
+      }
+      lastSong = { title: title, text: body.trim() };
+      $('#resTitle').textContent = title;
+      $('#resText').textContent = lastSong.text;
+      $('#resMeta').textContent = 'Généré avec ' + model + ' (' + s.name + ').';
+      var card = $('#resultCard');
+      card.classList.remove('hidden');
+      if (typeof card.scrollIntoView === 'function') {
+        try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+      }
+    }).catch(function (e) {
+      $('#resMeta').textContent = '';
+      $('#resultCard').classList.remove('hidden');
+      $('#resTitle').textContent = 'Erreur';
+      $('#resText').textContent = (e && e.message) ? e.message : 'Erreur inconnue.';
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = '✦ Générer les paroles';
+    });
+  });
+
+  $('#btnCopy').addEventListener('click', function () {
+    var txt = (lastSong.title ? lastSong.title + '\n\n' : '') + lastSong.text;
+    var done = function () { var b = $('#btnCopy'); b.textContent = 'Copié !'; setTimeout(function () { b.textContent = 'Copier'; }, 1400); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done, fallback);
+    } else fallback();
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+  });
+
+  $('#btnTxt').addEventListener('click', function () {
+    if (!lastSong.text) return;
+    var txt = (lastSong.title ? lastSong.title + '\n\n' : '') + lastSong.text;
+    var blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (lastSong.title || 'paroles').replace(/[^\w\-À-ÿ ]+/g, '').trim() + '.txt';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  });
+
+  /* ---------- mise a jour automatique ---------- */
+  var REPO = { owner: 'RxZen-EXP', repo: 'Music-Maker', file: 'index.html', branch: 'main' };
+  var RAW = 'https://raw.githubusercontent.com/' + REPO.owner + '/' + REPO.repo + '/' + REPO.branch + '/' + REPO.file;
+  var remote = null;
+
+  function parseRemote(html) {
+    var v = /<meta\s+name="app-version"\s+content="([^"]+)"/i.exec(html);
+    var b = /<meta\s+name="app-build"\s+content="([^"]+)"/i.exec(html);
+    return { version: v ? v[1] : '', build: b ? b[1] : '', html: html };
+  }
+
+  function showBanner(info) {
+    remote = info;
+    $('#ubVer').textContent = 'v' + info.version;
+    $('#ubMsg').textContent = '';
+    $('#ubInstall').disabled = false;
+    $('#ubInstall').textContent = 'Installer';
+    $('#updateBar').classList.remove('hidden');
+  }
+
+  function checkUpdate(manual) {
+    var msg = $('#updMsg');
+    if (manual) msg.textContent = 'Vérification…';
+    return http(RAW + '?t=' + Date.now(), { method: 'GET', cache: 'no-store' }, 20000).then(function (r) {
+      if (!r.ok) {
+        if (manual) msg.textContent = 'Vérification impossible (HTTP ' + r.status + '). Vérifie ta connexion.';
+        return;
+      }
+      var info = parseRemote(r.text || '');
+      if (!info.version) {
+        if (manual) msg.textContent = 'Le fichier en ligne n\'a pas de numéro de version.';
+        return;
+      }
+      var vc = CMP(info.version, APP_VERSION);
+      var newer = vc > 0 || (vc === 0 && info.build && info.build !== APP_BUILD);
+      if (newer) {
+        showBanner(info);
+        if (manual) msg.textContent = 'Nouvelle version v' + info.version + ' disponible.';
+      } else {
+        if (manual) msg.textContent = 'L\'app est à jour (v' + APP_VERSION + ').';
+      }
+    }).catch(function () {
+      if (manual) msg.textContent = 'Vérification impossible. Vérifie ta connexion.';
+    });
+  }
+
+  function installUpdate() {
+    var btn = $('#ubInstall');
+    btn.disabled = true;
+    btn.textContent = 'Installation…';
+    $('#ubMsg').textContent = 'Téléchargement du fichier…';
+    http(RAW + '?t=' + Date.now(), { method: 'GET', cache: 'no-store' }, 40000).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var info = parseRemote(r.text || '');
+      if (!info.version || (r.text || '').length < 5000) throw new Error('fichier invalide');
+      try {
+        localStorage.setItem('mm_html', r.text);
+        localStorage.setItem('mm_ver', info.version);
+        localStorage.setItem('mm_build', info.build || '');
+      } catch (e) {
+        throw new Error('stockage local plein');
+      }
+      $('#ubMsg').textContent = 'Installé. Redémarrage…';
+      setTimeout(function () {
+        try {
+          document.open(); document.write(r.text); document.close();
+        } catch (e) {
+          try { location.reload(); } catch (e2) {}
+        }
+      }, 450);
+    }).catch(function (e) {
+      $('#ubMsg').textContent = 'Échec : ' + (e && e.message ? e.message : 'erreur');
+      btn.disabled = false;
+      btn.textContent = 'Installer';
+    });
+  }
+
+  $('#ubLater').addEventListener('click', function () { $('#updateBar').classList.add('hidden'); });
+  $('#ubInstall').addEventListener('click', installUpdate);
+  $('#btnCheck').addEventListener('click', function () { checkUpdate(true); });
+
+  $('#btnReset').addEventListener('click', function () {
+    if (!confirm('Effacer la mise à jour installée et revenir au code d\'origine ?')) return;
+    try {
+      localStorage.removeItem('mm_html');
+      localStorage.removeItem('mm_ver');
+      localStorage.removeItem('mm_build');
+    } catch (e) {}
+    location.reload();
+  });
+
+  /* ---------- init ---------- */
+  $('#verLabel').textContent = 'v' + APP_VERSION;
+  $('#appVer').textContent = 'v' + APP_VERSION;
+  $('#appBuild').textContent = APP_BUILD;
+  $('#repoLine').innerHTML = 'Source : <a href="https://github.com/' + REPO.owner + '/' + REPO.repo + '" target="_blank" rel="noopener">github.com/' + REPO.owner + '/' + REPO.repo + '</a>';
+  renderService();
+  updateGenHint();
+  checkUpdate(false);
+})();
+</script>
+</body>
+</html>
