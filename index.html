@@ -391,6 +391,22 @@ main{padding-top:16px}
       throw err;
     });
   }
+
+  /* Service sature (high demand, 429) : on relance la meme requete. */
+  function busy(res) {
+    if (!res) return false;
+    if (res.status === 429 || res.status === 503 || res.status === 529) return true;
+    return /high demand|overloaded|resource_exhausted|rate limit|too many requests|try again later|capacity/i.test(String(res.text || ''));
+  }
+  function httpRetry(url, opt, ms, left) {
+    if (left == null) left = 2;
+    return http(url, opt, ms).then(function (r) {
+      if (r.ok || left <= 0 || !busy(r)) return r;
+      return new Promise(function (go) { setTimeout(go, 1500); }).then(function () {
+        return httpRetry(url, opt, ms, left - 1);
+      });
+    });
+  }
   function errText(r) {
     try {
       if (r.data && r.data.error) {
@@ -782,6 +798,7 @@ main{padding-top:16px}
       'rime B,\n' +
       'rime B.\n' +
       'Ne mets JAMAIS deux lettres du plan sur deux lignes différentes.\n' +
+      'RIMES : A est le premier demi-vers, B le second. Le A de la ligne 1 rime avec le A de la ligne 2. Les deux demi-vers d\'une même ligne n\'ont pas à rimer entre eux.\n' +
       'Exemple (A/A/B/B) — 4 lignes, une rime par ligne :\n' +
       'vers 1,\n' +
       'vers 2.\n' +
@@ -810,7 +827,7 @@ main{padding-top:16px}
 
     if (s.kind === 'google') {
       function callG(body) {
-        return http(base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+        return httpRetry(base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
         }, 180000);
       }
@@ -836,7 +853,7 @@ main{padding-top:16px}
 
     if (s.kind === 'anthropic') {
       function callA(maxTok) {
-        return http(base + '/messages', {
+        return httpRetry(base + '/messages', {
           method: 'POST', headers: headers(s, key),
           body: JSON.stringify({ model: model, max_tokens: maxTok, temperature: T, system: p.sys, messages: [{ role: 'user', content: p.user }] })
         }, 180000);
@@ -856,7 +873,7 @@ main{padding-top:16px}
       var o = { model: model, messages: [{ role: 'system', content: p.sys }, { role: 'user', content: p.user }], stream: false };
       o[field] = limit;
       if (extra) { o.temperature = T; o.top_p = 0.9; }
-      return http(base + '/chat/completions', { method: 'POST', headers: headers(s, key), body: JSON.stringify(o) }, 180000);
+      return httpRetry(base + '/chat/completions', { method: 'POST', headers: headers(s, key), body: JSON.stringify(o) }, 180000);
     }
     return callO('max_tokens', 8000, true).then(function (r) {
       if (r.ok) return r;
@@ -878,14 +895,16 @@ main{padding-top:16px}
 
   var lastSong = { title: '', text: '' };
 
-  function sectionLines(text) {
-    var out = {}, cur = null;
+  /* Sections dans l'ordre du texte : un meme nom peut revenir (refrain). */
+  function sectionBlocks(text) {
+    var out = [], cur = null;
     String(text || '').split(/\r?\n/).forEach(function (l) {
       l = l.trim();
       if (!l) return;
       var m = /^\[([^\]]+)\]$/.exec(l);
-      if (m) { cur = m[1].trim(); if (!out[cur]) out[cur] = []; return; }
-      if (cur) out[cur].push(l);
+      if (m) { cur = { name: m[1].trim(), lines: [], used: false }; out.push(cur); return; }
+      if (!cur) { cur = { name: '', lines: [], used: false }; out.push(cur); }
+      cur.lines.push(l);
     });
     return out;
   }
@@ -922,9 +941,13 @@ main{padding-top:16px}
   }
 
   function validateSong(text, sections) {
-    var got = sectionLines(text), issues = [];
+    var blocks = sectionBlocks(text), issues = [];
     sections.forEach(function (s) {
-      var lines = got[s.name] || [];
+      var b = null;
+      for (var bi = 0; bi < blocks.length; bi++) {
+        if (!blocks[bi].used && blocks[bi].name.toLowerCase() === s.name.toLowerCase()) { b = blocks[bi]; blocks[bi].used = true; break; }
+      }
+      var lines = b ? b.lines : [];
       var want = s.quatrains * 4;
       if (!lines.length) { issues.push('section ' + s.name + ' absente'); return; }
       if (lines.length !== want) {
@@ -977,7 +1000,7 @@ main{padding-top:16px}
           });
         });
         Object.keys(fams).forEach(function (id) {
-          if (reported >= 2) return;
+          if (reported >= 4) return;
           var list = fams[id], a = null, b = null;
           for (var j = 1; j < list.length; j++) {
             if (list[j].k !== list[0].k) { a = list[0]; b = list[j]; break; }
@@ -1087,16 +1110,26 @@ main{padding-top:16px}
         }, function () { return best; });
       }
       return fix().then(function (b) {
-        var base = { text: b.text, truncated: b.truncated, issues: b.issues, fixed: round > 0, checks: checks, rhymes: false };
-        if (b.issues.length || !exp0.length) return base;
-        $('#resMeta').textContent = 'Vérification des rimes…';
-        return generate(s, key, model, rhymeCheckPrompt(b.text, exp0)).then(function (r) {
-          var out2 = { text: b.text, truncated: b.truncated, issues: [], fixed: round > 0, checks: checks + 1, rhymes: true };
-          var reply = r.text.trim();
-          if (/^OK\b/i.test(reply)) return out2;
-          if (!validateSong(reply, exp0).length) { out2.text = reply; out2.truncated = r.truncated; }
-          return out2;
-        }, function () { return base; });
+        if (!exp0.length) return { text: b.text, truncated: b.truncated, issues: b.issues, fixed: round > 0, checks: checks, rhymes: false };
+        var cur = { text: b.text, truncated: b.truncated }, rt = 0;
+        function rhymeStep() {
+          if (rt >= 2) return Promise.resolve(cur);
+          rt++;
+          $('#resMeta').textContent = 'Vérification des rimes… (' + rt + '/2)';
+          return generate(s, key, model, rhymeCheckPrompt(cur.text, exp0)).then(function (r) {
+            var reply = r.text.trim();
+            if (/^OK\b/i.test(reply)) return { stop: true };
+            if (validateSong(reply, exp0).length) return { stop: false, next: null };
+            return { stop: false, next: { text: reply, truncated: r.truncated } };
+          }, function () { return { stop: true }; }).then(function (res) {
+            if (res.stop) return cur;
+            if (res.next) cur = res.next;
+            return rhymeStep();
+          });
+        }
+        return rhymeStep().then(function (final) {
+          return { text: final.text, truncated: final.truncated, issues: validateSong(final.text, exp0), fixed: round > 0, checks: checks + rt, rhymes: rt > 0 };
+        });
       });
     }).then(function (out) {
       var txt = out.text;
@@ -1112,7 +1145,7 @@ main{padding-top:16px}
       $('#resText').innerHTML = lyricsHtml(lastSong.text);
       var meta = 'Généré avec ' + model + ' (' + s.name + ') en ' + Math.round((Date.now() - started) / 1000) + ' s.';
       if (out.fixed) meta += ' Structure corrigée automatiquement (' + out.checks + ' vérifications).';
-      else if (out.rhymes) meta += ' Rimes et structure vérifiées.';
+      else       else if (out.rhymes && !out.issues.length) meta += ' Rimes et structure vérifiées.';
       if (out.truncated) meta += ' Réponse coupée par la limite du modèle : allège la structure ou choisis un modèle plus puissant.';
       if (out.issues.length) meta += ' Attention : ' + out.issues.slice(0, 3).join(' · ') + '.';
       $('#resMeta').textContent = meta;
