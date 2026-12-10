@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.0.5">
-<meta name="app-build" content="2026-12-10-6">
+<meta name="app-version" content="1.0.6">
+<meta name="app-build" content="2026-12-10-7">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -152,7 +152,7 @@ main{padding-top:16px}
   <div class="wrap">
     <div class="row">
       <div class="txt">
-        Mise à jour <b id="ubVer">v1.0.5</b> disponible !
+        Mise à jour <b id="ubVer">v1.0.6</b> disponible !
         <div id="ubMsg" class="ubmsg"></div>
       </div>
       <button id="ubInstall" class="btn sm install" type="button">Installer</button>
@@ -166,7 +166,7 @@ main{padding-top:16px}
     <div class="logo">♪</div>
     <div style="flex:1;min-width:0">
       <h1>Music Maker</h1>
-      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.5</span></div>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.0.6</span></div>
     </div>
     <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
@@ -232,7 +232,7 @@ main{padding-top:16px}
       <div class="field">
         <label class="lbl" for="struct">Structure et rimes (modifiable)</label>
         <textarea id="struct" rows="5" spellcheck="false" autocapitalize="off" placeholder="[Couplet 1]{4 quatrains}(A,B/A,B/C,D,C)"></textarea>
-        <div class="hint">[] = section · {} = nombre de quatrains · () = ordre des rimes, ligne par ligne.<br>Exemple : <b>[Couplet 1]{4 quatrains}(A,B/A,B/C,D/C,D)</b></div>
+        <div class="hint">[] = section · {} = quatrains · () = schéma : <b>/</b> sépare les lignes, <b>,</b> sépare les demi-vers d'une ligne.<br>Exemple : <b>[Couplet 1]{4 quatrains}(A,B/A,B/C,D/C,D)</b> = 2 demi-vers par ligne, fin de ligne , puis .</div>
       </div>
       <button id="btnGen" class="btn btnGen primary block" type="button">✦ Générer les paroles</button>
       <div id="genHint" class="hint"></div>
@@ -286,7 +286,7 @@ main{padding-top:16px}
 
     <div class="card" style="margin-top:14px">
       <div class="lbl2">APPLICATION</div>
-      <div class="kv"><span>Version</span><b id="appVer">v1.0.5</b></div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.0.6</b></div>
       <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
       <div class="kv"><span>Mise à jour</span><b>automatique</b></div>
       <div id="updMsg" class="hint">Vérification au lancement…</div>
@@ -691,11 +691,27 @@ main{padding-top:16px}
     '[Couplet 2]{4 quatrains}(A,B/A,B/C,D/C,D)\n' +
     '[Refrain]{2 quatrains}(A,A/B,B)';
 
-  function parseLetters(grp) {
-    grp = String(grp || '').toUpperCase().replace(/[^A-Z]/g, '');
-    var arr = [];
-    for (var i = 0; i < grp.length; i++) arr.push(grp.charAt(i));
-    return arr;
+  /* Le / separe les lignes. La virgule separe les demi-vers d'une meme ligne. */
+  function schemeLines(str) {
+    var out = [];
+    String(str || '').split('/').forEach(function (seg) {
+      seg = seg.trim();
+      if (!seg) return;
+      if (seg.indexOf(',') === -1) {
+        var raw = seg.toUpperCase().replace(/[^A-Z]/g, '');
+        if (raw.length > 1) {
+          for (var k = 0; k < raw.length; k++) out.push([raw.charAt(k)]);
+        } else if (raw) {
+          out.push([raw]);
+        }
+        return;
+      }
+      var letters = seg.split(',').map(function (x) {
+        return x.toUpperCase().replace(/[^A-Z]/g, '');
+      }).filter(Boolean);
+      if (letters.length) out.push(letters);
+    });
+    return out;
   }
 
   function buildPlan(struct) {
@@ -708,14 +724,7 @@ main{padding-top:16px}
       var quat = qm ? parseInt(qm[0], 10) : 1;
       if (!quat || quat < 1) quat = 1;
       if (quat > 12) quat = 12;
-      var letters = [];
-      if (m[3]) {
-        m[3].split('/').forEach(function (g) {
-          var ls = parseLetters(g);
-          if (ls.length) letters = letters.concat(ls);
-        });
-      }
-      sections.push({ name: name, quatrains: quat, letters: letters });
+      sections.push({ name: name, quatrains: quat, scheme: schemeLines(m[3] || '') });
     }
     return sections;
   }
@@ -724,14 +733,12 @@ main{padding-top:16px}
     if (!sections.length) return '';
     var out = [];
     sections.forEach(function (s) {
-      var lines = s.quatrains * 4;
-      out.push('« ' + s.name + ' » : exactement ' + lines + ' lignes.');
-      if (s.letters.length) {
-        var parts = [];
-        for (var i = 0; i < lines; i++) {
-          parts.push('L' + (i + 1) + '=' + s.letters[i % s.letters.length]);
-        }
-        out.push('Rimes ligne par ligne : ' + parts.join(' '));
+      var total = s.quatrains * 4;
+      out.push('"' + s.name + '" : ' + total + ' lignes (' + s.quatrains + ' quatrain' + (s.quatrains > 1 ? 's' : '') + ').');
+      for (var i = 0; i < total; i++) {
+        var halves = s.scheme.length ? s.scheme[i % s.scheme.length] : [];
+        var punct = (i % 2 === 0) ? ',' : '.';
+        out.push('L' + (i + 1) + ' = ' + (halves.length ? halves.join(',') : 'libre') + '  ->  fin ' + punct);
       }
       out.push('');
     });
@@ -751,16 +758,23 @@ main{padding-top:16px}
       'Style musical : ' + st + '\n' +
       'Ambiance : ' + mood + '\n\n' +
       'Structure demandée :\n' + struct + '\n\n' +
-      (plan ? ('PLAN IMPOSÉ, ligne par ligne :\n' + plan + '\n') : '') +
+      (plan ? ('PLAN IMPOSÉ, ligne par ligne (k = demi-vers court) :\n' + plan + '\n') : '') +
+      'Règles de notation :\n' +
+      '- Le symbole / sépare les lignes imprimées.\n' +
+      '- La virgule sépare les demi-vers d\'une même ligne.\n' +
+      '- Une ligne à 2 lettres = 2 demi-vers courts sur la même ligne, séparés par une virgule. La ligne garde la longueur d\'un vers normal.\n' +
+      '- Une ligne à 1 lettre = un vers normal, sans virgule à l\'intérieur.\n' +
+      '- Une même lettre = une même famille de rimes. Des lettres différentes ne riment pas ensemble.\n' +
+      '- Ponctuation imposée dans chaque quatrain : ligne 1 finit par une virgule, ligne 2 par un point, ligne 3 par une virgule, ligne 4 par un point.\n' +
+      '- Exemple (A,B/A,B) :\n  vers 1, vers 2,\n  vers 3, vers 4.\n' +
+      '- Exemple (A/A/B/B) :\n  vers 1,\n  vers 2.\n  vers 3,\n  vers 4.\n' +
       'Règles obligatoires :\n' +
-      '1. Chaque lettre du schéma = une ligne de paroles. A,B/A,B = 4 lignes en rimes ABAB.\n' +
-      '2. Ne change jamais l\'ordre des lettres. ABAB et ABCD sont deux schémas différents.\n' +
-      '3. Deux lignes avec la même lettre riment ensemble (même son final). Deux lignes avec des lettres différentes ne riment pas ensemble.\n' +
-      '4. Écris chaque nom de section seul sur sa ligne, entre crochets, puis toutes ses lignes.\n' +
-      '5. N\'écris jamais les lettres de rimes dans les paroles.\n' +
-      '6. Écris toutes les sections en entier, jusqu\'à la dernière ligne du dernier quatrain. Ne t\'arrête pas au milieu.\n' +
-      '7. Respecte le nombre de lignes annoncé pour chaque section.\n' +
-      'Avant de répondre, relis chaque fin de ligne et corrige les rimes fausses.\n' +
+      '1. Ne change jamais l\'ordre des lettres ni le nombre de demi-vers par ligne.\n' +
+      '2. Écris chaque nom de section seul sur sa ligne, entre crochets, puis toutes ses lignes.\n' +
+      '3. N\'écris jamais les lettres de rimes dans les paroles.\n' +
+      '4. Écris toutes les sections en entier, jusqu\'à la dernière ligne du dernier quatrain. Ne t\'arrête pas au milieu.\n' +
+      '5. Respecte le nombre de lignes annoncé pour chaque section.\n' +
+      'Avant de répondre, relis chaque fin de ligne et corrige les rimes et la ponctuation.\n' +
       'Commence par une ligne "TITRE: <titre de la chanson>".\n' +
       'Aucune explication, aucune traduction.';
     return { sys: sys, user: user };
