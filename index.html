@@ -895,10 +895,12 @@ main{padding-top:16px}
     var s = String(w || '').toLowerCase().replace(/[^a-zà-ÿ]/g, '');
     if (!s || s.length < 2) return '';
     if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    var hadE = /e$/.test(s);
     s = s.replace(/(eaux?|aux?)$/, 'o');
     s = s.replace(/[sxz]$/, '');
-    s = s.replace(/e$/, '');
-    s = s.replace(/(aient|ais|ait|er|ez|é)$/, 'e');
+    if (/e$/.test(s)) { hadE = true; s = s.replace(/e$/, ''); }
+    s = s.replace(/(aient|ais|ait|ez|é)$/, 'e');
+    if (!hadE) s = s.replace(/er$/, 'e');
     s = s.replace(/[tdp]$/, '');
     s = s.replace(/au$/, 'o');
     s = s.replace(/an([^aeiouy]*)$/, 'an$1').replace(/[ae]m([^aeiouy]*)$/, 'an$1');
