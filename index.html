@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.3.1">
-<meta name="app-build" content="2026-12-10-27">
+<meta name="app-version" content="1.4.0">
+<meta name="app-build" content="2026-12-11-01">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -157,7 +157,7 @@ main{padding-top:16px}
   <div class="wrap">
     <div class="row">
       <div class="txt">
-        Mise à jour <b id="ubVer">v1.3.1</b> disponible !
+        Mise à jour <b id="ubVer">v1.4.0</b> disponible !
         <div id="ubMsg" class="ubmsg"></div>
       </div>
       <button id="ubInstall" class="btn sm install" type="button">Installer</button>
@@ -171,7 +171,7 @@ main{padding-top:16px}
     <div class="logo">♪</div>
     <div style="flex:1;min-width:0">
       <h1>Music Maker</h1>
-      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.3.1</span></div>
+      <div class="sub">Paroles de chansons par IA · <span id="verLabel">v1.4.0</span></div>
     </div>
     <button id="btnKeys" class="iconbtn" type="button" aria-label="Clé API et modèles" title="Clé API et modèles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9"/><path d="M16.5 16.5l2.2-2.2"/><path d="M14 14l2.2-2.2"/></svg>
@@ -327,7 +327,7 @@ main{padding-top:16px}
 
     <div class="card" style="margin-top:14px">
       <div class="lbl2">APPLICATION</div>
-      <div class="kv"><span>Version</span><b id="appVer">v1.3.1</b></div>
+      <div class="kv"><span>Version</span><b id="appVer">v1.4.0</b></div>
       <div class="kv"><span>Code</span><b id="appBuild">—</b></div>
       <div class="kv"><span>Mise à jour</span><b>automatique</b></div>
       <div id="updMsg" class="hint">Vérification au lancement…</div>
@@ -806,9 +806,9 @@ main{padding-top:16px}
 
   /* ---------- generation ---------- */
   var DEFAULT_STRUCT = '[Couplet 1]{4 quatrains}(A,B/A,B/C,D/C,D)\n' +
-    '[Refrain]{2 quatrains}(A/A/B/B)\n' +
+    '[Refrain]{2 quatrains}(A,B/A,B/C,D/C,D)\n' +
     '[Couplet 2]{4 quatrains}(A,B/A,B/C,D/C,D)\n' +
-    '[Refrain]{2 quatrains}(A/A/B/B)';
+    '[Refrain]{2 quatrains}(A,B/A,B/C,D/C,D)';
 
   /* Motif AABB / ABAB / ABBA + nombre de rimes par ligne -> schéma de la structure. */
   function buildScheme(pattern, perLine) {
@@ -906,6 +906,20 @@ main{padding-top:16px}
     }).join('\n');
   }
 
+  /* Quelles lignes portent chaque lettre, pour expliquer le schéma sans erreur. */
+  function familyMap(pattern, perLine) {
+    var rows = schemeLines(buildScheme(pattern, perLine)), map = {};
+    rows.forEach(function (letters, i) {
+      letters.forEach(function (letter, k) {
+        var at = 'L' + (i + 1) + (letters.length > 1 ? ' demi-vers ' + (k + 1) : '');
+        (map[letter] = map[letter] || []).push(at);
+      });
+    });
+    return Object.keys(map).sort().map(function (letter) {
+      return letter + ' = ' + map[letter].join(' / ');
+    }).join(' ; ');
+  }
+
   /* Le modèle écrit souvent une seule rime par ligne : on montre ce piège. */
   function wrongScheme(pattern) {
     var pat = String(pattern || 'ABAB').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
@@ -987,23 +1001,55 @@ main{padding-top:16px}
     var plan = planText(buildPlan(struct));
     var rc = rhymeChoice(), wc = writeChoice();
     var sch = buildScheme(rc.pattern, rc.perLine);
-    var perWord = rc.perLine === 1 ? 'un seul demi-vers par ligne (une rime en fin de ligne)' :
-      rc.perLine + ' demi-vers par ligne (' + rc.perLine + ' rimes par ligne, séparés par des virgules)';
+    var per = rc.perLine;
+    var fams = per === 1 ? 2 : per * 2;
+    var halfCount = 4 * per;
+    var patternOrder = String(rc.pattern).toUpperCase().split('').join(' → ');
+    var badOrder = rc.pattern === 'ABAB' ? 'AABB' : rc.pattern === 'ABBA' ? 'ABAB' : 'ABAB';
+    var familyText = familyMap(rc.pattern, per);
+    var perWord = per === 1 ? 'un seul demi-vers par ligne (une rime en fin de ligne)' :
+      per + ' demi-vers par ligne (' + per + ' rimes par ligne, séparés par des virgules)';
     var lenTxt = ({ short: '3 à 5 syllabes', mid: '4 à 7 syllabes', long: '6 à 9 syllabes', free: 'libre, mais proche d\'un demi-vers à l\'autre' })[wc.len] || '4 à 7 syllabes';
     var tightTxt = wc.tight === 'rich' ?
       'rimes riches : au moins 2 syllabes communes en fin de mot (ex. défaite / parfaite, bagarre / cigare)' :
       'rimes de famille : même son final prononcé (ex. nuit / bruit, main / vain, feu / jeu, mur / dur)';
+    var countBlock = 'COMPTE EXACT POUR CE RÉGLAGE (par quatrain) :\n' +
+      '- 4 lignes imprimées = ' + halfCount + ' demi-vers.\n' +
+      '- ' + halfCount + ' fins de demi-vers = ' + fams + ' familles de rimes, chacune avec exactement 2 mots.\n' +
+      '- Chaque famille revient 2 fois dans le quatrain, jamais 1 fois.\n' +
+      '- Donc il faut ' + halfCount + ' fins de rime au total' + (halfCount > 4 ? ', pas 4' : '') + '.\n' +
+      (per > 1 ? '- Si tu écris ' + wrongScheme(rc.pattern) + ' (une seule fin de rime par ligne), tu as seulement 4 fins : c\'est FAUX pour ce réglage.\n' : '');
+    var methodBlock = 'MÉTHODE IMPOSÉE AVANT D\'ÉCRIRE :\n' +
+      '1. Choisis d\'abord ' + fams + ' sons de rime pour le premier quatrain, un par lettre (A, B, C...).\n' +
+      '2. Garde la liste de côté : chaque lettre doit revenir avec le même son.\n' +
+      '3. Écris les lignes sans changer l\'ordre des premières lettres : ' + patternOrder + '.\n' +
+      '4. Relis chaque paire de fins de rime. Si une paire ne rime pas, réécris la ligne avant de continuer.\n' +
+      '5. Chaque quatrain suivant réinitialise les lettres : le A du quatrain 2 n\'a pas besoin de rimer avec le A du quatrain 1. Tu peux choisir de nouveaux sons.\n';
+    var trapBlock = 'PIÈGES INTERDITS :\n' +
+      (per > 1 ? '- Écrire ' + wrongScheme(rc.pattern) + ' quand le schéma est ' + sch + '.\n' : '') +
+      '- Faire ' + badOrder + ' quand on demande ' + rc.pattern + '. L\'ordre est ' + patternOrder + '.\n' +
+      '- Couper une ligne imprimée en deux lignes physiques au niveau de la virgule.\n' +
+      '- Oublier une virgule entre deux demi-vers, ou en ajouter une de trop.\n' +
+      '- Ne faire rimer que les fins de ligne et laisser les autres fins sans jumelle.\n' +
+      '- Utiliser deux fois le même mot dans une famille de rimes.\n' +
+      '- Changer le nombre de sections, le nombre de quatrains ou l\'ordre des sections.\n';
+    var qualityBlock = 'QUALITÉ MASTERCLASS :\n' +
+      '- Chaque quatrain raconte une scène concrète : qui, où, quoi, conséquence. Pas une liste d\'adjectifs.\n' +
+      '- Chaque mot de rime sert le sens. Aucun mot ajouté seulement pour finir la rime.\n' +
+      '- Le refrain revient mot pour mot. Les couplets font avancer l\'histoire.\n' +
+      '- Pas de cliché, pas de vers de remplissage, pas de vers répété hors refrain.\n' +
+      '- Varie les débuts de vers et garde un rythme proche entre les demi-vers d\'une même ligne.\n';
     var rhymeRule = 'RÉGLAGE DE RIMES, À RESPECTER À LA LETTRE :\n' +
-      '- Motif : ' + rc.pattern + ' sur les 4 LIGNES.\n' +
+      '- Motif : ' + rc.pattern + ' sur les 4 LIGNES. Première lettre de chaque ligne : ' + patternOrder + '.\n' +
       '- Rimes par ligne : ' + perWord + '.\n' +
       '- Schéma exact : ' + sch + '\n' +
       '- Longueur visée par demi-vers : ' + lenTxt + '.\n' +
       '- ' + tightTxt + '.\n';
-    var schemeBlock = 'EXEMPLE OBLIGATOIRE POUR TON RÉGLAGE (' + rc.pattern + ', ' + rc.perLine + ' rime' + (rc.perLine > 1 ? 's' : '') + ' par ligne) — recopie la forme :\n' +
-      schemeDemo(rc.pattern, rc.perLine) + '\n' +
-      'Lecture de l\'exemple : la lettre entre parenthèses donne la POSITION de chaque demi-vers. Le A du 1er demi-vers de L1 rime avec le A du 1er demi-vers de L2. Le B du 2e demi-vers de L1 rime avec le B du 2e demi-vers de L2. Deux demi-vers d\'une même ligne ne riment pas entre eux, sauf si leurs lettres sont identiques (ex. A,A).\n' +
-      (rc.perLine > 1 ? 'INTERDIT pour ce réglage : écrire une seule rime par ligne, sans virgule, en ' + wrongScheme(rc.pattern) + '. Ce schéma ne rime qu\'en fin de ligne et ne correspond PAS à ' + sch + '. Ici chaque ligne imprimée porte ' + rc.perLine + ' demi-vers, donc ' + (rc.perLine - 1) + ' virgule' + (rc.perLine > 2 ? 's' : '') + ' à l\'intérieur, et une seule virgule ou un seul point à la fin.\n' : '') +
-      'Le PLAN plus bas et cet EXEMPLE disent la même chose : ne change ni l\'ordre des lettres, ni le nombre de demi-vers par ligne.\n' +
+    var schemeBlock = 'EXEMPLE OBLIGATOIRE POUR TON RÉGLAGE (' + rc.pattern + ', ' + per + ' rime' + (per > 1 ? 's' : '') + ' par ligne) — recopie la forme :\n' +
+      schemeDemo(rc.pattern, per) + '\n' +
+      'Lecture de l\'exemple : la lettre entre parenthèses donne la POSITION de chaque demi-vers. Chaque lettre relie ces lignes : ' + familyText + '. Deux demi-vers d\'une même ligne ne riment pas entre eux, sauf si leurs lettres sont identiques (ex. A,A).\n' +
+      (per > 1 ? 'INTERDIT pour ce réglage : écrire une seule rime par ligne, sans virgule, en ' + wrongScheme(rc.pattern) + '. Ce schéma ne rime qu\'en fin de ligne et ne correspond PAS à ' + sch + '. Ici chaque ligne imprimée porte ' + per + ' demi-vers, donc ' + (per - 1) + ' virgule' + (per > 2 ? 's' : '') + ' à l\'intérieur, et une seule virgule ou un seul point à la fin.\n' : '') +
+      'Le PLAN ci-dessus et cet EXEMPLE disent la même chose : ne change ni l\'ordre des lettres, ni le nombre de demi-vers par ligne.\n' +
       'Les exemples sont en français pour montrer la forme : écris les paroles dans la langue demandée.\n';
 
     var sys = "Tu es une parolière professionnelle, spécialiste des rimes et du jeu Tom Clancy's Rainbow Six Siege X. " +
@@ -1016,6 +1062,8 @@ main{padding-top:16px}
       'Structure demandée :\n' + struct + '\n\n' +
       (plan ? ('PLAN IMPOSÉ, ligne par ligne :\n' + plan + '\n') : '') +
       rhymeRule +
+      countBlock +
+      methodBlock +
       'Règles de notation :\n' +
       '- Le symbole / sépare les lignes imprimées.\n' +
       '- La virgule sépare les demi-vers d\'une même ligne : ils restent sur LA MÊME ligne imprimée.\n' +
@@ -1024,6 +1072,8 @@ main{padding-top:16px}
       '- Une même lettre = une même famille de rimes. Des lettres différentes ne riment pas ensemble.\n' +
       '- Ponctuation imposée dans chaque quatrain : ligne 1 finit par une virgule, ligne 2 par un point, ligne 3 par une virgule, ligne 4 par un point.\n' +
       schemeBlock +
+      trapBlock +
+      qualityBlock +
       '\n' +
 
       'Règles obligatoires :\n' +
@@ -1034,11 +1084,13 @@ main{padding-top:16px}
       '5. Respecte le nombre de lignes annoncé pour chaque section.\n' +
       '6. Sépare chaque strophe (chaque quatrain) de la suivante par une ligne vide.\n' +
       '7. Varie le premier mot des vers : au maximum 2 vers par section commencent par le même mot, et jamais deux vers de suite par le même mot. Évite les séries de « Tu… », « Je… », « Il… ».\n' +
-      '8. Deux rimes identiques = même son final prononcé. On ignore les lettres muettes et le -s du pluriel : « profil » rime avec « difficiles » (son « il »), « niveau » rime avec « mot » (son « o »).\n' +
+      '8. Deux rimes identiques = même son final prononcé. On ignore les lettres muettes et le -s du pluriel : « profil » rime avec « difficiles » (son « il »), « niveau » rime avec « mot » (son « o »). Rimes fausses à ne jamais écrire : gagner / adresse, gars / son, sprint / tinte.\n' +
       '9. Rythme : garde un nombre de syllabes proche entre les demi-vers d\'une même ligne (' + lenTxt + '). Le refrain doit être simple et chantable.\n' +
       '10. Pas de rime du même mot, pas de cliché, pas de vers répété deux fois hors refrain.\n' +
       '11. Une lettre ne sert qu\'aux lignes indiquées dans le schéma. Si le schéma est (A,B/A,B/C,D/C,D), le C n\'apparaît jamais sur les lignes 1 ou 2.\n' +
-      '12. Avant d\'envoyer, écris pour toi la liste des fins de demi-vers par lettre (A : … / … , B : … / …) et vérifie qu\'elles riment 2 à 2. Corrige ce qui ne rime pas.\n' +
+      '12. Avant d\'envoyer, construis pour chaque quatrain le tableau des fins de rime : A : mot1 / mot2 ; B : mot1 / mot2 ; etc. Chaque paire doit avoir le même son final prononcé. Si une paire ne rime pas, réécris la ligne avant de répondre.\n' +
+      '13. Compte les fins de rime : ' + halfCount + ' par quatrain. Compte les virgules intérieures : ' + (per - 1) + ' par ligne' + (per > 1 ? ' (pas 0, pas ' + per + ')' : ' (aucune)') + '.\n' +
+      '14. Si tu constates une seule erreur de rime, de schéma, de virgule ou de ponctuation, tu corriges et tu recommences. Une réponse fausse n\'est pas acceptable.\n' +
       'Avant de répondre, relis chaque fin de demi-vers, chaque virgule et chaque point.\n' +
       'Commence par une ligne "TITRE: <titre de la chanson>".\n' +
       'Aucune explication, aucune traduction.';
@@ -1140,16 +1192,19 @@ main{padding-top:16px}
   function rhymeKey(w) {
     var s = String(w || '').toLowerCase().replace(/[^a-zà-ÿ]/g, '');
     if (!s || s.length < 2) return '';
-    var accentE = /[éèêë]$/.test(s);
+    /* Une fin en é, è, ê ou ë (même avec un -s muet) rime toujours sur « e ». */
+    if (/[éèêë]s?$/.test(s)) return 'e';
+    /* Le t, d ou p final est muet dans « mot », « grand » ou « trop ».
+       Il est prononcé dans « tinte », « garde » ou « jupe » : on le garde. */
+    var keepEnd = /[tdp]e$/.test(s);
     if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     s = s.replace(/([bcdfglmnprstz])\1/g, '$1');
-    var hadE = /e$/.test(s);
     s = s.replace(/(eaux?|aux?)$/, 'o');
     s = s.replace(/[sxz]$/, '');
-    if (/e$/.test(s)) { hadE = true; if (!accentE) s = s.replace(/e$/, ''); }
+    s = s.replace(/e$/, '');
     s = s.replace(/(aient|ais|ait|ez|é)$/, 'e');
-    if (!hadE) s = s.replace(/er$/, 'e');
-    s = s.replace(/[tdp]$/, '');
+    s = s.replace(/er$/, 'e');
+    if (!keepEnd) s = s.replace(/[tdp]$/, '');
     s = s.replace(/au$/, 'o');
     s = s.replace(/an([^aeiouy]*)$/, 'an$1').replace(/[ae]m([^aeiouy]*)$/, 'an$1');
     s = s.replace(/(in|ain|ein)([^aeiouy]*)$/, 'in$2').replace(/im([^aeiouy]*)$/, 'in$1');
@@ -1250,29 +1305,53 @@ main{padding-top:16px}
         issues.push('section ' + s.name + ' : le mot « ' + over + ' » commence ' + starts[over] + ' lignes sur ' + lines.length + ', varie les débuts de vers (maximum ' + limit + ')');
       }
       if (s.scheme.length) {
-        var fams = {}, reported = 0, cap = s.scheme[0].length >= 3 ? 8 : 4;
+        var fams = {}, reported = 0, cap = 12;
         lines.forEach(function (l, i) {
           var hl = s.scheme[i % s.scheme.length];
-          if (!hl || hl.length < 2) return;
+          if (!hl || !hl.length) return;
           var segs = l.replace(/\s*[.,]\s*$/, '').split(',');
           var q = Math.floor(i / s.scheme.length);
           hl.forEach(function (letter, k) {
-            var w = lastWord(segs[k] || '');
+            var seg = String(segs[k] || '').trim();
+            var w = lastWord(seg);
             var key = w ? rhymeKey(w) : '';
-            if (!key) return;
             var id = q + '|' + letter;
-            (fams[id] = fams[id] || []).push({ w: w, k: key, line: i + 1 });
+            var rec = fams[id] || (fams[id] = { letter: letter, list: [], missing: 0, q: q });
+            if (!key) { rec.missing++; return; }
+            rec.list.push({ w: w, k: key, line: i + 1 });
           });
         });
         Object.keys(fams).forEach(function (id) {
           if (reported >= cap) return;
-          var list = fams[id], a = null, b = null;
-          for (var j = 1; j < list.length; j++) {
-            if (list[j].k !== list[0].k) { a = list[0]; b = list[j]; break; }
+          var rec = fams[id], letter = rec.letter;
+          var expected = 0;
+          for (var z = 0; z < 4; z++) {
+            var hz = s.scheme[z % s.scheme.length];
+            if (hz && hz.indexOf(letter) >= 0) expected++;
           }
-          if (!a) return;
-          reported++;
-          issues.push('section ' + s.name + ', rime ' + id.split('|')[1] + ' (lignes ' + a.line + ' et ' + b.line + ') : « ' + a.w + ' » et « ' + b.w + ' » ne riment pas (sons « ' + a.k + ' » et « ' + b.k + ' »)');
+          if (rec.missing) {
+            reported++;
+            issues.push('section ' + s.name + ', fin de rime ' + letter + ' (quatrain ' + (rec.q + 1) + ') : ' + rec.missing + ' demi-vers sans mot de rime');
+          }
+          if (!rec.list.length) {
+            if (!rec.missing) {
+              reported++;
+              issues.push('section ' + s.name + ', fin de rime ' + letter + ' (quatrain ' + (rec.q + 1) + ') : aucune fin de rime');
+            }
+            return;
+          }
+          if (rec.list.length < expected) {
+            reported++;
+            issues.push('section ' + s.name + ', rime ' + letter + ' (quatrain ' + (rec.q + 1) + ') : ' + rec.list.length + ' fin' + (rec.list.length > 1 ? 's' : '') + ' au lieu de ' + expected);
+          }
+          var first = rec.list[0];
+          for (var j = 1; j < rec.list.length && reported < cap; j++) {
+            var cur = rec.list[j];
+            if (cur.w.toLowerCase() === first.w.toLowerCase() || cur.k !== first.k) {
+              reported++;
+              issues.push('section ' + s.name + ', rime ' + letter + ' (lignes ' + first.line + ' et ' + cur.line + ') : « ' + first.w + ' » et « ' + cur.w + ' » ne riment pas (sons « ' + first.k + ' » et « ' + cur.k + ' »)' + (cur.w.toLowerCase() === first.w.toLowerCase() ? ' : même mot répété' : ''));
+            }
+          }
         });
       }
     });
@@ -1281,27 +1360,35 @@ main{padding-top:16px}
 
   function repairPrompt(prev, issues) {
     var p = buildPrompt();
-    p.user += '\n\nTa réponse précédente ne respecte pas la structure :\n- ' + issues.join('\n- ') +
+    p.user += '\n\nTa réponse précédente ne respecte pas la structure ou les rimes :\n- ' + issues.join('\n- ') +
       '\n\nRéponse précédente :\n' + prev +
-      '\n\nRéécris la chanson EN ENTIER avec la structure exacte du PLAN. Une ligne du plan = une ligne imprimée. Corrige les points ci-dessus.';
+      '\n\nRéécris la chanson EN ENTIER avec la structure exacte du PLAN. Une ligne du plan = une ligne imprimée. Corrige tous les points ci-dessus, garde le titre, le thème et les lignes déjà justes. Ne raccourcis pas la chanson.';
     p.temp = 0.35;
     return p;
   }
 
   function rhymeCheckPrompt(text, sections) {
-    var sys = "Tu es une parolière professionnelle, spécialiste des rimes et du jeu Tom Clancy's Rainbow Six Siege X. Tu es très sévère sur les rimes.";
+    var sys = "Tu es une parolière professionnelle, spécialiste des rimes et du jeu Tom Clancy's Rainbow Six Siege X. Tu es très sévère sur les rimes. Tu vérifies chaque fin de demi-vers avant de répondre.";
     var rc = rhymeChoice();
+    var per = rc.perLine, fams = per === 1 ? 2 : per * 2, halfCount = 4 * per;
+    var badOrder = rc.pattern === 'ABAB' ? 'AABB' : rc.pattern === 'ABBA' ? 'ABAB' : 'ABAB';
     var user = 'Plan de rimes :\n' + planText(sections) + '\n\n' +
-      'Exemple de forme attendue (' + rc.pattern + ', ' + rc.perLine + ' rime' + (rc.perLine > 1 ? 's' : '') + ' par ligne) :\n' +
-      schemeDemo(rc.pattern, rc.perLine) + '\n\n' +
+      'Règle de comptage : un quatrain = 4 lignes = ' + halfCount + ' demi-vers = ' + fams + ' familles × 2 mots = ' + halfCount + ' fins de rime.\n' +
+      'Première lettre de chaque ligne : ' + String(rc.pattern).toUpperCase().split('').join(' → ') + '.\n' +
+      'Les lettres se réinitialisent à chaque quatrain : le A du quatrain 2 est libre par rapport au A du quatrain 1.\n\n' +
+      'Exemple de forme attendue (' + rc.pattern + ', ' + per + ' rime' + (per > 1 ? 's' : '') + ' par ligne) :\n' +
+      schemeDemo(rc.pattern, per) + '\n\n' +
       'Paroles à vérifier :\n' + text + '\n\n' +
-      'Vérifie trois choses :\n' +
-      '1. Chaque ligne a le bon nombre de demi-vers (une virgule entre les demi-vers quand le plan en demande 2 ou 3).\n' +
-      '2. Les fins de demi-vers de même POSITION et de même lettre riment vraiment entre elles (même son final). Des lettres différentes ne riment pas. Une rime entre les deux demi-vers d\'une même ligne ne compte pas.\n' +
-      '3. Le premier mot des vers est varié : corrige les séries du même mot (« Tu… Tu… Tu… »).\n\n' +
+      'Vérifie quatre choses :\n' +
+      '1. Chaque ligne a le bon nombre de demi-vers (une virgule entre les demi-vers quand le plan en demande 2 ou 3). Une ligne ne doit jamais être coupée en deux lignes physiques.\n' +
+      '2. Les fins de demi-vers de même POSITION et de même lettre riment vraiment entre elles (même son final prononcé). Des lettres différentes ne riment pas. Une rime entre les deux demi-vers d\'une même ligne ne compte pas.\n' +
+      '3. Chaque famille de rimes revient exactement 2 fois par quatrain. Il faut ' + halfCount + ' fins' + (halfCount > 4 ? ', pas 4' : '') + '.\n' +
+      '4. Le premier mot des vers est varié : corrige les séries du même mot (« Tu… Tu… Tu… »).\n\n' +
       'Juge la rime sur le SON final prononcé, pas sur l\'orthographe. Les lettres muettes et le -s du pluriel ne comptent pas.\n' +
-      'Exemples de bonnes rimes : profil / difficiles (son « il »), niveau / mot (son « o »), gagner / payer (son « é »).\n' +
-      'Exemples de rimes fausses à corriger : gagner / adresse, gars / son.\n\n' +
+      'Exemples de bonnes rimes : profil / difficiles (son « il »), niveau / mot (son « o »), gagner / payer (son « é »), nuit / bruit (son « i »).\n' +
+      'Exemples de rimes fausses à corriger : gagner / adresse, gars / son, main / mur, sprint / tinte.\n' +
+      'Exemples de schémas faux : ' + (per > 1 ? wrongScheme(rc.pattern) + ' (une rime par ligne) ou ' : '') + 'un ordre ' + badOrder + ' quand le plan demande ' + rc.pattern + '.\n\n' +
+      'Pour chaque quatrain, écris dans ta tête le tableau A : mot1 / mot2 ; B : mot1 / mot2 ; etc. Si une seule paire ne rime pas, la chanson est fausse.\n' +
       'Si tout est correct, réponds seulement : OK\n' +
       'Sinon, réécris la chanson complète et corrigée, au même format, sans aucune explication. Ne change pas les rimes qui sont justes.';
     return { sys: sys, user: user, temp: 0.3 };
@@ -1386,10 +1473,11 @@ main{padding-top:16px}
       var exp0 = buildPlan($('#struct').value.trim() || DEFAULT_STRUCT);
       var best = { text: res.text, truncated: res.truncated, issues: exp0.length ? validateSong(res.text, exp0) : [] };
       var round = 0, checks = 1;
+      var maxFix = 2 + rhymeChoice().perLine;
       function fix() {
-        if (!best.issues.length || round >= 3) return Promise.resolve(best);
+        if (!best.issues.length || round >= maxFix) return Promise.resolve(best);
         round++;
-        $('#resMeta').textContent = 'Correction de la structure (' + round + '/3)…';
+        $('#resMeta').textContent = 'Correction de la structure et des rimes (' + round + '/' + maxFix + ')…';
         return gen(repairPrompt(best.text, best.issues)).then(function (r) {
           checks++;
           var iss = validateSong(r.text, exp0);
@@ -1402,10 +1490,11 @@ main{padding-top:16px}
       return fix().then(function (b) {
         if (b.issues.length || !exp0.length) return { text: b.text, truncated: b.truncated, issues: b.issues, fixed: round > 0, checks: checks, rhymes: false };
         var cur = { text: b.text, truncated: b.truncated }, rt = 0;
+        var maxRhyme = 1 + rhymeChoice().perLine;
         function rhymeStep() {
-          if (rt >= 2) return Promise.resolve(cur);
+          if (rt >= maxRhyme) return Promise.resolve(cur);
           rt++;
-          $('#resMeta').textContent = 'Vérification des rimes… (' + rt + '/2)';
+          $('#resMeta').textContent = 'Vérification des rimes… (' + rt + '/' + maxRhyme + ')';
           return gen(rhymeCheckPrompt(cur.text, exp0)).then(function (r) {
             var reply = r.text.trim();
             if (/^OK\b/i.test(reply)) return { stop: true };
@@ -1660,6 +1749,8 @@ main{padding-top:16px}
   if (perSel) perSel.addEventListener('change', onRhymeChange);
   if (lenSel) lenSel.addEventListener('change', onRhymeChange);
   if (tightSel) tightSel.addEventListener('change', onRhymeChange);
+  /* Le menu doit aussi corriger une structure deja enregistree (ancien refrain a 1 rime). */
+  onRhymeChange();
   $('#verLabel').textContent = 'v' + APP_VERSION;
   $('#appVer').textContent = 'v' + APP_VERSION;
   $('#appBuild').textContent = APP_BUILD;
