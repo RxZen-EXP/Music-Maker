@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.4.0">
-<meta name="app-build" content="2026-12-11-01">
+<meta name="app-version" content="1.5.0">
+<meta name="app-build" content="2026-12-12-01">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -906,6 +906,59 @@ main{padding-top:16px}
     }).join('\n');
   }
 
+  /* Nom de la position d'un demi-vers dans la ligne, pour les consignes. */
+  function positionLabel(per, k) {
+    per = per || 1;
+    if (per <= 1) return 'fin de ligne';
+    if (per === 2) return k === 0 ? 'avant la virgule' : 'fin de ligne';
+    if (k === 0) return 'avant la 1re virgule';
+    if (k === per - 1) return 'fin de ligne';
+    return 'entre les virgules';
+  }
+
+  /* Liste explicite des paires à faire rimer, position par position. */
+  function rhymePairs(pattern, perLine) {
+    var rows = schemeLines(buildScheme(pattern, perLine)), map = {}, order = [];
+    rows.forEach(function (letters, i) {
+      letters.forEach(function (letter, k) {
+        var at = 'L' + (i + 1) + ' ' + positionLabel(letters.length, k);
+        if (!map[letter]) { map[letter] = []; order.push(letter); }
+        map[letter].push(at);
+      });
+    });
+    return order.map(function (letter) {
+      return '- ' + letter + ' : ' + map[letter].join('  \u2194  ');
+    }).join('\n');
+  }
+
+  /* Modèle de quatrain à remplir : montre où tombe chaque rime. */
+  function fillTemplate(pattern, perLine) {
+    var rows = schemeLines(buildScheme(pattern, perLine)), counts = {}, links = {};
+    var out = rows.map(function (letters, i) {
+      var chunks = letters.map(function (letter) {
+        counts[letter] = (counts[letter] || 0) + 1;
+        var tag = letter + counts[letter];
+        (links[letter] = links[letter] || []).push(tag);
+        return '________ [' + tag + ']';
+      });
+      return 'L' + (i + 1) + ' (' + letters.join(',') + ') : ' + chunks.join(', ') + (i % 2 === 0 ? ',' : '.');
+    });
+    var rules = Object.keys(links).map(function (letter) {
+      return links[letter].join(' rime avec ');
+    }).join(' ; ');
+    return out.join('\n') + '\nContraintes : ' + rules + '.';
+  }
+
+  /* Contre-exemple : une seule rime par ligne, l'erreur à éviter. */
+  function soloTrapText(halfCount) {
+    return 'CONTRE-EXEMPLE FAUX — LA RIME SOLO (c\'est l\'erreur à éviter) :\n' +
+      'L1 : « On spawn dans la nuit, le drone prend le sol, »\n' +
+      'L2 : « La squad prend la porte, on tente un autre vol. »\n' +
+      'Ici « sol » rime avec « vol » en fin de ligne, mais « nuit » ne rime pas avec « porte ».\n' +
+      'Il manque la rime avant la virgule. Ce quatrain n\'a que 4 rimes au lieu de ' + halfCount + ' : il est REFUSÉ.\n' +
+      'Version juste : « On spawn dans la nuit, le drone prend le sol, / La squad court sans bruit, on tente un autre vol. »\n';
+  }
+
   /* Quelles lignes portent chaque lettre, pour expliquer le schéma sans erreur. */
   function familyMap(pattern, perLine) {
     var rows = schemeLines(buildScheme(pattern, perLine)), map = {};
@@ -994,11 +1047,16 @@ main{padding-top:16px}
     return out.join('\n');
   }
 
-  function buildPrompt() {
+  function buildPrompt(only, withTitle) {
     var theme = $('#theme').value.trim() || 'une chanson sur la vie';
     var st = $('#style').value, mood = $('#mood').value, lg = $('#lang').value;
+    var sections = only ? [only] : buildPlan($('#struct').value.trim() || DEFAULT_STRUCT);
     var struct = $('#struct').value.trim() || DEFAULT_STRUCT;
-    var plan = planText(buildPlan(struct));
+    if (only) {
+      var schTxt = only.scheme.length ? only.scheme.map(function (h) { return h.join(','); }).join('/') : '';
+      struct = '[' + only.name + ']{' + only.quatrains + ' quatrain' + (only.quatrains > 1 ? 's' : '') + '}' + (schTxt ? '(' + schTxt + ')' : '');
+    }
+    var plan = planText(sections);
     var rc = rhymeChoice(), wc = writeChoice();
     var sch = buildScheme(rc.pattern, rc.perLine);
     var per = rc.perLine;
@@ -1018,6 +1076,7 @@ main{padding-top:16px}
       '- ' + halfCount + ' fins de demi-vers = ' + fams + ' familles de rimes, chacune avec exactement 2 mots.\n' +
       '- Chaque famille revient 2 fois dans le quatrain, jamais 1 fois.\n' +
       '- Donc il faut ' + halfCount + ' fins de rime au total' + (halfCount > 4 ? ', pas 4' : '') + '.\n' +
+      (per > 1 ? '- Dont ' + (halfCount / 2) + ' rimes AVANT les virgules et ' + (halfCount / 2) + ' rimes en fin de ligne. Si tu n\'écris que des rimes en fin de ligne, il en manque ' + (halfCount - 4) + '.\n' : '') +
       (per > 1 ? '- Si tu écris ' + wrongScheme(rc.pattern) + ' (une seule fin de rime par ligne), tu as seulement 4 fins : c\'est FAUX pour ce réglage.\n' : '');
     var methodBlock = 'MÉTHODE IMPOSÉE AVANT D\'ÉCRIRE :\n' +
       '1. Choisis d\'abord ' + fams + ' sons de rime pour le premier quatrain, un par lettre (A, B, C...).\n' +
@@ -1042,6 +1101,7 @@ main{padding-top:16px}
     var rhymeRule = 'RÉGLAGE DE RIMES, À RESPECTER À LA LETTRE :\n' +
       '- Motif : ' + rc.pattern + ' sur les 4 LIGNES. Première lettre de chaque ligne : ' + patternOrder + '.\n' +
       '- Rimes par ligne : ' + perWord + '.\n' +
+      (per > 1 ? '- Chaque ligne contient ' + per + ' rimes : une avant chaque virgule intérieure, une en fin de ligne. Il y a donc ' + (per - 1) + ' virgule' + (per > 2 ? 's' : '') + ' à l\'intérieur de chaque ligne. Une ligne sans rime avant la virgule est refusée.\n' : '') +
       '- Schéma exact : ' + sch + '\n' +
       '- Longueur visée par demi-vers : ' + lenTxt + '.\n' +
       '- ' + tightTxt + '.\n';
@@ -1050,7 +1110,10 @@ main{padding-top:16px}
       'Lecture de l\'exemple : la lettre entre parenthèses donne la POSITION de chaque demi-vers. Chaque lettre relie ces lignes : ' + familyText + '. Deux demi-vers d\'une même ligne ne riment pas entre eux, sauf si leurs lettres sont identiques (ex. A,A).\n' +
       (per > 1 ? 'INTERDIT pour ce réglage : écrire une seule rime par ligne, sans virgule, en ' + wrongScheme(rc.pattern) + '. Ce schéma ne rime qu\'en fin de ligne et ne correspond PAS à ' + sch + '. Ici chaque ligne imprimée porte ' + per + ' demi-vers, donc ' + (per - 1) + ' virgule' + (per > 2 ? 's' : '') + ' à l\'intérieur, et une seule virgule ou un seul point à la fin.\n' : '') +
       'Le PLAN ci-dessus et cet EXEMPLE disent la même chose : ne change ni l\'ordre des lettres, ni le nombre de demi-vers par ligne.\n' +
-      'Les exemples sont en français pour montrer la forme : écris les paroles dans la langue demandée.\n';
+      'Les exemples sont en français pour montrer la forme : écris les paroles dans la langue demandée.\n' +
+      '\nPAIRES DE RIMES À FAIRE RIMER DANS CHAQUE QUATRAIN :\n' + rhymePairs(rc.pattern, per) + '\n' +
+      '\nMODÈLE DE QUATRAIN À REMPLIR (une seule ligne imprimée par L) :\n' + fillTemplate(rc.pattern, per) + '\n' +
+      (per > 1 ? '\n' + soloTrapText(halfCount) : '');
 
     var sys = "Tu es une parolière professionnelle, spécialiste des rimes et du jeu Tom Clancy's Rainbow Six Siege X. " +
       'Tu écris des paroles originales, chantables et justes. ' +
@@ -1092,7 +1155,10 @@ main{padding-top:16px}
       '13. Compte les fins de rime : ' + halfCount + ' par quatrain. Compte les virgules intérieures : ' + (per - 1) + ' par ligne' + (per > 1 ? ' (pas 0, pas ' + per + ')' : ' (aucune)') + '.\n' +
       '14. Si tu constates une seule erreur de rime, de schéma, de virgule ou de ponctuation, tu corriges et tu recommences. Une réponse fausse n\'est pas acceptable.\n' +
       'Avant de répondre, relis chaque fin de demi-vers, chaque virgule et chaque point.\n' +
-      'Commence par une ligne "TITRE: <titre de la chanson>".\n' +
+      (only ?
+        (withTitle ? 'Commence par une ligne "TITRE: <titre de la chanson>", puis écris [' + only.name + '] seul sur sa ligne et ses ' + (only.quatrains * 4) + ' lignes. Aucune autre section.\n' :
+          'Commence par [' + only.name + '] seul sur sa ligne, puis écris ses ' + (only.quatrains * 4) + ' lignes. Aucune autre section, aucun titre.\n') :
+        'Commence par une ligne "TITRE: <titre de la chanson>".\n') +
       'Aucune explication, aucune traduction.';
     return { sys: sys, user: user };
   }
@@ -1237,6 +1303,59 @@ main{padding-top:16px}
     return /^[a-zà-ÿ'\-]+$/i.test(w) ? w : '';
   }
 
+  /* Assemble les blocs de sections en texte. */
+  function blocksToText(blocks) {
+    return blocks.map(function (b) {
+      var head = b.name ? '[' + b.name + ']' : '';
+      var body = b.lines.join('\n');
+      return head ? (body ? head + '\n' + body : head) : body;
+    }).filter(function (x) { return !!x; }).join('\n\n');
+  }
+
+  /* Retrouve le bloc de chaque section du plan, dans l'ordre. */
+  function mapSections(text, sections) {
+    var blocks = sectionBlocks(text), used = {}, map = [];
+    sections.forEach(function (s) {
+      var bi = -1;
+      for (var i = 0; i < blocks.length; i++) {
+        if (!used[i] && blocks[i].name.toLowerCase() === s.name.toLowerCase()) { bi = i; used[i] = 1; break; }
+      }
+      map.push(bi);
+    });
+    return { blocks: blocks, map: map };
+  }
+
+  /* Ne garde que les lignes de la section demandee dans une reponse. */
+  function parseSectionReply(txt, sec) {
+    var lines = String(txt || '').split(/\r?\n/).map(function (l) { return l.trim(); });
+    var start = -1, name = sec.name.toLowerCase();
+    for (var i = 0; i < lines.length; i++) {
+      var h = /^\[([^\]]+)\]$/.exec(lines[i]);
+      if (h && h[1].trim().toLowerCase() === name) { start = i + 1; break; }
+    }
+    var out = [];
+    for (var j = start >= 0 ? start : 0; j < lines.length; j++) {
+      var l = lines[j];
+      if (!l) continue;
+      if (/^\[[^\]]+\]$/.test(l)) break;
+      if (/^(TITRE|TITLE)\s*:/i.test(l)) continue;
+      out.push(l);
+    }
+    return out.slice(0, sec.quatrains * 4);
+  }
+
+  function repairSectionPrompt(sec, lines, issues) {
+    var p = buildPrompt(sec, false);
+    p.user += '\n\nVoici la version actuelle de cette section, elle est fausse :\n' +
+      (lines.length ? lines.join('\n') : '(section absente)') + '\n\n' +
+      'Erreurs exactes à corriger :\n- ' + issues.join('\n- ') + '\n\n' +
+      'Réécris UNIQUEMENT la section « ' + sec.name + ' », avec exactement ' + (sec.quatrains * 4) + ' lignes. ' +
+      'Chaque ligne garde ses rimes : la fin de chaque demi-vers, avant la virgule comme en fin de ligne, doit rimer avec la même position de la ligne jumelle du schéma. ' +
+      'Commence par [' + sec.name + '], puis les lignes, sans explication.';
+    p.temp = 0.35;
+    return p;
+  }
+
   function validateSong(text, sections) {
     var blocks = sectionBlocks(text), issues = [];
     sections.forEach(function (s) {
@@ -1262,7 +1381,7 @@ main{padding-top:16px}
         var inner = lines[i].replace(/\s*[.,]\s*$/, '');
         var commas = (inner.match(/,/g) || []).length;
         if (halves.length > 1 && commas !== halves.length - 1) {
-          issues.push('section ' + s.name + ', ligne ' + (i + 1) + ' : ' + (commas + 1) + ' demi-vers au lieu de ' + halves.length);
+          issues.push('section ' + s.name + ', ligne ' + (i + 1) + ' : ' + (commas + 1) + ' demi-vers au lieu de ' + halves.length + (halves.length > 1 ? ', il manque la rime avant la virgule' : ''));
           break;
         }
         if (halves.length === 1 && commas > 0) {
@@ -1318,7 +1437,7 @@ main{padding-top:16px}
             var id = q + '|' + letter;
             var rec = fams[id] || (fams[id] = { letter: letter, list: [], missing: 0, q: q });
             if (!key) { rec.missing++; return; }
-            rec.list.push({ w: w, k: key, line: i + 1 });
+            rec.list.push({ w: w, k: key, line: i + 1, at: 'L' + (i + 1) + ' ' + positionLabel(hl.length, k) });
           });
         });
         Object.keys(fams).forEach(function (id) {
@@ -1349,7 +1468,7 @@ main{padding-top:16px}
             var cur = rec.list[j];
             if (cur.w.toLowerCase() === first.w.toLowerCase() || cur.k !== first.k) {
               reported++;
-              issues.push('section ' + s.name + ', rime ' + letter + ' (lignes ' + first.line + ' et ' + cur.line + ') : « ' + first.w + ' » et « ' + cur.w + ' » ne riment pas (sons « ' + first.k + ' » et « ' + cur.k + ' »)' + (cur.w.toLowerCase() === first.w.toLowerCase() ? ' : même mot répété' : ''));
+              issues.push('section ' + s.name + ', rime ' + letter + ' (' + first.at + ' / ' + cur.at + ') : « ' + first.w + ' » et « ' + cur.w + ' » ne riment pas (sons « ' + first.k + ' » et « ' + cur.k + ' »)' + (cur.w.toLowerCase() === first.w.toLowerCase() ? ' : même mot répété' : ''));
             }
           }
         });
@@ -1378,6 +1497,7 @@ main{padding-top:16px}
       'Les lettres se réinitialisent à chaque quatrain : le A du quatrain 2 est libre par rapport au A du quatrain 1.\n\n' +
       'Exemple de forme attendue (' + rc.pattern + ', ' + per + ' rime' + (per > 1 ? 's' : '') + ' par ligne) :\n' +
       schemeDemo(rc.pattern, per) + '\n\n' +
+      'Paires à faire rimer dans chaque quatrain :\n' + rhymePairs(rc.pattern, per) + '\n\n' +
       'Paroles à vérifier :\n' + text + '\n\n' +
       'Vérifie quatre choses :\n' +
       '1. Chaque ligne a le bon nombre de demi-vers (une virgule entre les demi-vers quand le plan en demande 2 ou 3). Une ligne ne doit jamais être coupée en deux lignes physiques.\n' +
@@ -1445,11 +1565,12 @@ main{padding-top:16px}
     var btn = $('#btnGen');
     btn.disabled = true;
     btn.textContent = 'Génération…';
-    var started = Date.now();
-    $('#resMeta').textContent = 'Génération en cours… 0 s';
+    var started = Date.now(), stage = 'Génération en cours';
+    $('#resMeta').textContent = stage + '… 0 s';
     var tick = setInterval(function () {
-      $('#resMeta').textContent = 'Génération en cours… ' + Math.round((Date.now() - started) / 1000) + ' s';
+      $('#resMeta').textContent = stage + '… ' + Math.round((Date.now() - started) / 1000) + ' s';
     }, 1000);
+    function setStage(t) { stage = t; $('#resMeta').textContent = t + '…'; }
     /* Quota du jour atteint : on change de modele au lieu d'afficher « quota epuise ». */
     function gen(p) {
       return generate(s, key, model, p).catch(function (e) {
@@ -1469,23 +1590,65 @@ main{padding-top:16px}
         return generate(s, key, model, p);
       });
     }
-    gen(buildPrompt()).then(function (res) {
-      var exp0 = buildPlan($('#struct').value.trim() || DEFAULT_STRUCT);
+    var exp0 = buildPlan($('#struct').value.trim() || DEFAULT_STRUCT);
+    /* Une section a la fois : sortie courte, rimes tenues avant et apres la virgule. */
+    function writeSections() {
+      if (exp0.length <= 1) {
+        return gen(buildPrompt()).then(function (r) {
+          return { text: r.text, truncated: r.truncated, checks: 1 };
+        });
+      }
+      var parts = [], trunc = false, i = 0;
+      function next() {
+        if (i >= exp0.length) {
+          return Promise.resolve({ text: parts.join('\n\n'), truncated: trunc, checks: exp0.length });
+        }
+        var sec = exp0[i], first = i === 0;
+        i++;
+        setStage('Section ' + i + '/' + exp0.length + ' : ' + sec.name);
+        return gen(buildPrompt(sec, first)).then(function (r) {
+          parts.push(r.text);
+          trunc = trunc || r.truncated;
+          return next();
+        });
+      }
+      return next();
+    }
+    writeSections().then(function (res) {
       var best = { text: res.text, truncated: res.truncated, issues: exp0.length ? validateSong(res.text, exp0) : [] };
-      var round = 0, checks = 1;
-      var maxFix = 2 + rhymeChoice().perLine;
+      var checks = res.checks || 1, round = 0, maxFix = 2 + rhymeChoice().perLine;
       function fix() {
-        if (!best.issues.length || round >= maxFix) return Promise.resolve(best);
+        if (!best.issues.length || !exp0.length || round >= maxFix) return Promise.resolve(best);
+        var mapped = mapSections(best.text, exp0), bad = [];
+        exp0.forEach(function (sec, si) {
+          var bi = mapped.map[si];
+          var txt = bi >= 0 ? '[' + sec.name + ']\n' + mapped.blocks[bi].lines.join('\n') : '[' + sec.name + ']';
+          var iss = validateSong(txt, [sec]);
+          if (iss.length) bad.push({ sec: sec, bi: bi, lines: bi >= 0 ? mapped.blocks[bi].lines.slice() : [], iss: iss });
+        });
+        if (!bad.length) return Promise.resolve(best);
         round++;
-        $('#resMeta').textContent = 'Correction de la structure et des rimes (' + round + '/' + maxFix + ')…';
-        return gen(repairPrompt(best.text, best.issues)).then(function (r) {
+        setStage('Correction des rimes (' + round + '/' + maxFix + ')');
+        var text2 = best.text, trunc2 = best.truncated;
+        return bad.reduce(function (chain, b) {
+          return chain.then(function () {
+            return gen(repairSectionPrompt(b.sec, b.lines, b.iss)).then(function (r) {
+              var lines = parseSectionReply(r.text, b.sec);
+              if (!lines.length) return;
+              var m = mapSections(text2, exp0);
+              var bi = b.bi >= 0 ? b.bi : m.map[exp0.indexOf(b.sec)];
+              if (bi < 0) { m.blocks.push({ name: b.sec.name, lines: lines, used: false }); }
+              else { m.blocks[bi].lines = lines; }
+              text2 = blocksToText(m.blocks);
+              trunc2 = trunc2 || r.truncated;
+            }, function () {});
+          });
+        }, Promise.resolve()).then(function () {
           checks++;
-          var iss = validateSong(r.text, exp0);
-          var nbLines = function (t) { return String(t || '').split(/\r?\n/).filter(function (x) { return x.trim(); }).length; };
-          var assezLong = nbLines(r.text) >= Math.max(4, Math.floor(nbLines(best.text) / 2));
-          if (assezLong && iss.length < best.issues.length) best = { text: r.text, truncated: r.truncated, issues: iss };
+          var iss = validateSong(text2, exp0);
+          if (iss.length < best.issues.length) best = { text: text2, truncated: trunc2, issues: iss };
           return fix();
-        }, function () { return best; });
+        });
       }
       return fix().then(function (b) {
         if (b.issues.length || !exp0.length) return { text: b.text, truncated: b.truncated, issues: b.issues, fixed: round > 0, checks: checks, rhymes: false };
@@ -1494,7 +1657,7 @@ main{padding-top:16px}
         function rhymeStep() {
           if (rt >= maxRhyme) return Promise.resolve(cur);
           rt++;
-          $('#resMeta').textContent = 'Vérification des rimes… (' + rt + '/' + maxRhyme + ')';
+          setStage('Vérification des rimes (' + rt + '/' + maxRhyme + ')');
           return gen(rhymeCheckPrompt(cur.text, exp0)).then(function (r) {
             var reply = r.text.trim();
             if (/^OK\b/i.test(reply)) return { stop: true };
