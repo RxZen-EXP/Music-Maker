@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.5.0">
-<meta name="app-build" content="2026-12-12-01">
+<meta name="app-version" content="1.6.0">
+<meta name="app-build" content="2026-12-12-02">
 <meta name="theme-color" content="#08080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1092,10 +1092,16 @@ main{padding-top:16px}
       '- Ne faire rimer que les fins de ligne et laisser les autres fins sans jumelle.\n' +
       '- Utiliser deux fois le même mot dans une famille de rimes.\n' +
       '- Changer le nombre de sections, le nombre de quatrains ou l\'ordre des sections.\n';
+    var reps = repeatNames(sections);
+    var repeatBlock = reps.length ? 'SECTIONS RÉPÉTÉES (refrain) :\n' +
+      '- ' + reps.map(function (r) { return '« ' + r.name + ' » revient ' + r.count + ' fois'; }).join(' ; ') + '.\n' +
+      '- Chaque retour reprend LES MÊMES LIGNES, mot pour mot, au même endroit et dans le même ordre.\n' +
+      '- Ne réécris jamais le refrain : recopie celui que tu viens d\'écrire. Seuls les couplets changent.\n' +
+      '- Si une ligne du refrain revient, elle revient avec sa ponctuation et ses rimes exactes.\n' : '';
     var qualityBlock = 'QUALITÉ MASTERCLASS :\n' +
       '- Chaque quatrain raconte une scène concrète : qui, où, quoi, conséquence. Pas une liste d\'adjectifs.\n' +
       '- Chaque mot de rime sert le sens. Aucun mot ajouté seulement pour finir la rime.\n' +
-      '- Le refrain revient mot pour mot. Les couplets font avancer l\'histoire.\n' +
+      '- Une section répétée (refrain) revient mot pour mot. Les couplets font avancer l\'histoire.\n' +
       '- Pas de cliché, pas de vers de remplissage, pas de vers répété hors refrain.\n' +
       '- Varie les débuts de vers et garde un rythme proche entre les demi-vers d\'une même ligne.\n';
     var rhymeRule = 'RÉGLAGE DE RIMES, À RESPECTER À LA LETTRE :\n' +
@@ -1135,6 +1141,7 @@ main{padding-top:16px}
       '- Une même lettre = une même famille de rimes. Des lettres différentes ne riment pas ensemble.\n' +
       '- Ponctuation imposée dans chaque quatrain : ligne 1 finit par une virgule, ligne 2 par un point, ligne 3 par une virgule, ligne 4 par un point.\n' +
       schemeBlock +
+      repeatBlock +
       trapBlock +
       qualityBlock +
       '\n' +
@@ -1323,6 +1330,45 @@ main{padding-top:16px}
       map.push(bi);
     });
     return { blocks: blocks, map: map };
+  }
+
+  /* Cle d'une section : meme nom + meme forme = meme texte (refrain). */
+  function sectionKey(sec) {
+    return sec.name.trim().toLowerCase() + '|' + sec.quatrains + '|' +
+      sec.scheme.map(function (h) { return h.join(','); }).join('/');
+  }
+
+  /* Noms des sections qui reviennent dans la structure (le refrain). */
+  function repeatNames(sections) {
+    var seen = {}, out = [];
+    sections.forEach(function (s) {
+      var k = sectionKey(s);
+      if (seen[k] == null) { seen[k] = 0; out.push({ key: k, name: s.name, count: 0 }); }
+      seen[k]++;
+      out.forEach(function (r) { if (r.key === k) r.count = seen[k]; });
+    });
+    return out.filter(function (r) { return r.count > 1; });
+  }
+
+  /* Une section repetee (refrain) reprend mot pour mot sa premiere apparition. */
+  function applyRepeats(text, sections) {
+    var m = mapSections(text, sections), ref = {}, changed = false;
+    sections.forEach(function (s, si) {
+      var k = sectionKey(s);
+      if (ref[k]) return;
+      var bi = m.map[si];
+      if (bi >= 0) ref[k] = { bi: bi, name: m.blocks[bi].name, lines: m.blocks[bi].lines.slice() };
+    });
+    sections.forEach(function (s, si) {
+      var k = sectionKey(s), r = ref[k], bi = m.map[si];
+      if (!r || bi < 0 || bi === r.bi) return;
+      if (m.blocks[bi].lines.join('\n') !== r.lines.join('\n')) {
+        m.blocks[bi].lines = r.lines.slice();
+        m.blocks[bi].name = r.name;
+        changed = true;
+      }
+    });
+    return { text: changed ? blocksToText(m.blocks) : text, changed: changed };
   }
 
   /* Ne garde que les lignes de la section demandee dans une reponse. */
@@ -1598,16 +1644,30 @@ main{padding-top:16px}
           return { text: r.text, truncated: r.truncated, checks: 1 };
         });
       }
-      var parts = [], trunc = false, i = 0;
+      var parts = [], trunc = false, i = 0, cache = {};
       function next() {
         if (i >= exp0.length) {
           return Promise.resolve({ text: parts.join('\n\n'), truncated: trunc, checks: exp0.length });
         }
-        var sec = exp0[i], first = i === 0;
+        var sec = exp0[i], first = i === 0, key = sectionKey(sec);
         i++;
+        /* Refrain : on réutilise le texte déjà écrit, mot pour mot. */
+        if (cache[key]) {
+          setStage('Section ' + i + '/' + exp0.length + ' : ' + sec.name + ' (reprise)');
+          parts.push('[' + sec.name + ']\n' + cache[key]);
+          return next();
+        }
         setStage('Section ' + i + '/' + exp0.length + ' : ' + sec.name);
         return gen(buildPrompt(sec, first)).then(function (r) {
-          parts.push(r.text);
+          var lines = parseSectionReply(r.text, sec);
+          if (lines.length) {
+            var body = lines.join('\n');
+            cache[key] = body;
+            var title = (first && (/^\s*(?:TITRE|TITLE)\s*:.*$/im.exec(r.text) || [''])[0].trim()) || '';
+            parts.push((title ? title + '\n' : '') + '[' + sec.name + ']\n' + body);
+          } else {
+            parts.push(r.text);
+          }
           trunc = trunc || r.truncated;
           return next();
         });
@@ -1618,12 +1678,18 @@ main{padding-top:16px}
       var best = { text: res.text, truncated: res.truncated, issues: exp0.length ? validateSong(res.text, exp0) : [] };
       var checks = res.checks || 1, round = 0, maxFix = 2 + rhymeChoice().perLine;
       function fix() {
-        if (!best.issues.length || !exp0.length || round >= maxFix) return Promise.resolve(best);
-        var mapped = mapSections(best.text, exp0), bad = [];
+        if (!exp0.length || round >= maxFix) return Promise.resolve(best);
+        /* Une section repetee reprend sa premiere apparition avant toute correction. */
+        var sync = applyRepeats(best.text, exp0);
+        if (sync.changed) best = { text: sync.text, truncated: best.truncated, issues: validateSong(sync.text, exp0) };
+        if (!best.issues.length) return Promise.resolve(best);
+        var mapped = mapSections(best.text, exp0), bad = [], seenKey = {};
         exp0.forEach(function (sec, si) {
+          if (seenKey[sectionKey(sec)]) return;
           var bi = mapped.map[si];
           var txt = bi >= 0 ? '[' + sec.name + ']\n' + mapped.blocks[bi].lines.join('\n') : '[' + sec.name + ']';
           var iss = validateSong(txt, [sec]);
+          seenKey[sectionKey(sec)] = 1;
           if (iss.length) bad.push({ sec: sec, bi: bi, lines: bi >= 0 ? mapped.blocks[bi].lines.slice() : [], iss: iss });
         });
         if (!bad.length) return Promise.resolve(best);
@@ -1645,6 +1711,7 @@ main{padding-top:16px}
           });
         }, Promise.resolve()).then(function () {
           checks++;
+          text2 = applyRepeats(text2, exp0).text;
           var iss = validateSong(text2, exp0);
           if (iss.length < best.issues.length) best = { text: text2, truncated: trunc2, issues: iss };
           return fix();
@@ -1670,11 +1737,12 @@ main{padding-top:16px}
           });
         }
         return rhymeStep().then(function (final) {
-          return { text: final.text, truncated: final.truncated, issues: validateSong(final.text, exp0), fixed: round > 0, checks: checks + rt, rhymes: rt > 0 };
+          var txt = applyRepeats(final.text, exp0).text;
+          return { text: txt, truncated: final.truncated, issues: validateSong(txt, exp0), fixed: round > 0, checks: checks + rt, rhymes: rt > 0 };
         });
       });
     }).then(function (out) {
-      var txt = out.text;
+      var txt = applyRepeats(out.text, exp0).text;
       var title = $('#theme').value.trim() || 'Sans titre';
       var body = txt;
       var m = /^\s*(?:TITRE|TITLE)\s*:\s*(.+)$/im.exec(txt);
